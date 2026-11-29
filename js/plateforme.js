@@ -220,13 +220,13 @@ window.IP_PLATEFORME = function (ctx) {
     const [{ data, error }, { data: formules }, { data: idts }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre'),
       sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif').neq('type', 'plateforme')]);
     const IDT = Object.fromEntries((idts || []).map((x) => [x.id, x]));
-    const LIB_IDT = { non_fournie: ['Pièce non fournie', 'info'], en_attente: ['Pièce à vérifier', 'alerte'], verifiee: ['Identité vérifiée', 'ok'], refusee: ['Pièce refusée', 'ko'] };
+    const LIB_IDT = { non_fournie: ['Pièce non fournie', 'info'], en_attente: ['Pièce à vérifier', 'alerte'], verifiee: ['Vendeur identifié', 'ok'], refusee: ['Pièce refusée', 'ko'] };
     if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
     const aujourd = new Date().toISOString().slice(0, 10);
     vue.innerHTML = `<p><a href="#/reglages">← Réglages</a></p><h1>Marchands</h1>
       <p class="discret">Groupeurs : commission en % de leur marge, retenue avant versement. Vendeurs : abonnement mensuel, sans commission. Les versements se font dans <a href="#/versements">Versements</a>.</p>
       ${(data || []).map((m) => `<div class="carte ev-cmd">
-        <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span>${m.verification === 'verifie' ? '<span class="badge badge-ok">✓ Boutique visitée</span>' : ''}
+        <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span>${m.verification === 'verifie' ? '<span class="badge badge-ok">✓ Vendeur vérifié</span>' : ''}
           ${m.statut === 'suspendu' ? '<span class="badge badge-ko">Suspendu</span>' : ''}${m.type === 'vendeur' && !m.a_jour ? '<span class="badge badge-ko">Abonnement expiré</span>' : ''}
           ${IDT[m.id] ? `<span class="badge badge-${LIB_IDT[IDT[m.id].identite_statut][1]}">${LIB_IDT[IDT[m.id].identite_statut][0]}</span>` : ''}</span></div>
         ${IDT[m.id] && IDT[m.id].identite_statut === 'en_attente' ? `<div class="carte-interne" data-idt="${m.id}"><button class="btn btn-petit" data-voir-idt="${m.id}">Voir la pièce et décider</button></div>` : ''}
@@ -248,7 +248,7 @@ window.IP_PLATEFORME = function (ctx) {
         <div class="boutons">
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/boutique/${esc(m.slug)}" target="_blank" rel="noopener">Voir la boutique</a>
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}" target="_blank" rel="noopener">Son espace</a>
-          <button class="btn btn-second btn-petit" data-badge="${m.id}" data-v="${m.verification}">${m.verification === 'verifie' ? 'Retirer le badge vérifié' : 'Boutique visitée : badge vérifié'}</button>
+          <button class="btn btn-second btn-petit" data-badge="${m.id}" data-v="${m.verification}">${m.verification === 'verifie' ? 'Retirer le badge « Vendeur vérifié »' : 'Boutique visitée : donner le badge « Vendeur vérifié »'}</button>
           <button class="btn btn-lien btn-petit" data-statut="${m.id}" data-s="${m.statut}">${m.statut === 'actif' ? 'Suspendre' : 'Réactiver'}</button></div>
       </div>`).join('') || '<div class="carte vide">Aucun vendeur ni groupeur pour l\'instant.</div>'}`;
     const maj = (id, champs, msg) => sb.from('groupeurs').update(champs).eq('id', id).then(({ error: e }) => { if (e) toast(msgErreur(e), 'ko'); else { toast(msg); ctx.router(); } });
@@ -272,7 +272,7 @@ window.IP_PLATEFORME = function (ctx) {
       const img = (u, l) => u ? `<figure class="cand-img"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a><figcaption>${esc(l)}</figcaption></figure>` : '';
       const z = b.parentElement;
       z.innerHTML = `<div class="cand-imgs">${img(r, nomP + (v ? ' (recto)' : ''))}${img(v, nomP + ' (verso)')}${img(sf, 'Avec la pièce')}</div>
-        <div class="boutons" style="margin-top:8px"><button class="btn btn-ok btn-petit" data-idt-ok="1">Identité vérifiée</button><button class="btn btn-ko btn-petit" data-idt-ok="0">Refuser</button></div>`;
+        <div class="boutons" style="margin-top:8px"><button class="btn btn-ok btn-petit" data-idt-ok="1">Pièce conforme : « Vendeur identifié »</button><button class="btn btn-ko btn-petit" data-idt-ok="0">Refuser</button></div>`;
       z.querySelectorAll('[data-idt-ok]').forEach((k) => k.addEventListener('click', () => {
         const ok = k.dataset.idtOk === '1';
         const motif = ok ? null : prompt('Motif du refus (le marchand le verra) :');

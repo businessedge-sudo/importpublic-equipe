@@ -1511,3 +1511,6 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .choix-type label span { display: flex; flex-direction: column; gap: 2px; }
 .choix-type label small { font-weight: 400; opacity: .7; }
 .choix-type label:has(input:checked) { border-color: var(--accent, #f15a24); background: rgba(241,90,36,.06); }
+.badge-verifie { background: #16a34a; color: #fff; font-weight: 700; }
+.badge-identifie { background: #e0ecff; color: #1d4ed8; }
+.badge-nouveau { background: #f1f1f1; color: #555; }
