@@ -171,7 +171,7 @@ window.IP_PLATEFORME = function (ctx) {
     if (!c) { vue.innerHTML = '<div class="carte vide">Candidature introuvable.</div>'; return; }
     const signe = async (p) => (p ? (await sb.storage.from('candidatures').createSignedUrl(p, 3600)).data?.signedUrl : null);
     const [piece, verso, selfie, ...photos] = await Promise.all([signe(c.piece_path), signe(c.piece_verso_path), signe(c.selfie_path), ...(c.photos || []).map(signe)]);
-    const nomPiece = { cni: 'Carte d\'identité', passeport: 'Passeport', electeur: 'Carte d\'électeur' }[c.piece_type] || 'Pièce d\'identité';
+    const nomPiece = { cni: 'Carte d\'identité', permis: 'Permis de conduire', passeport: 'Passeport', electeur: 'Carte d\'électeur' }[c.piece_type] || 'Pièce d\'identité';
     const img = (u, l) => u ? `<figure class="cand-img"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(l)}"></a><figcaption>${esc(l)}</figcaption></figure>` : '';
     const p = c.profils || {};
     vue.innerHTML = `<p><a href="#/candidatures">← Candidatures</a></p>
