@@ -190,7 +190,7 @@ window.IP_PLATEFORME = function (ctx) {
         <p class="discret">Vérifiez que la photo avec la pièce correspond bien à la pièce, et que le nom correspond au compte. Ouvrez le lien de paiement pour voir à quel nom il est.</p>
         <div class="boutons"><button class="btn btn-ok" id="valider">Valider et ouvrir son espace</button><button class="btn btn-ko" id="refuser">Refuser</button></div></div>`
         : `<div class="carte"><p>${c.statut === 'validee' ? 'Validée' : 'Refusée'} le ${esc(date(c.traitee_le))}${c.motif_refus ? ' · ' + esc(c.motif_refus) : ''}.</p>${c.marchand_id ? '<a class="btn btn-second" href="#/marchands">Voir dans Marchands</a>' : ''}</div>`}
-      </div><div class="colonne"><div class="carte"><h2>Pièces</h2><div class="cand-imgs">
+      </div><div class="colonne"><div class="carte"><h2>Pièces</h2>${!piece && !selfie ? '<p class="discret">Aucune pièce d\'identité à l\'inscription : elle sera demandée au marchand avant son premier versement.</p>' : ''}<div class="cand-imgs">
         ${img(piece, nomPiece + (verso ? ' (recto)' : ''))}${img(verso, nomPiece + ' (verso)')}${img(selfie, 'Photo avec la pièce')}${photos.map((u, i) => img(u, 'Boutique ' + (i + 1))).join('')}</div></div></div></div>`;
     const v = document.getElementById('valider');
     if (v) {
@@ -217,14 +217,19 @@ window.IP_PLATEFORME = function (ctx) {
   const LIB_FORMULE = { essai: 'Essai gratuit', starter: 'Starter', pro: 'Pro', premium: 'Premium' };
   async function vueMarchands() {
     if (!estSupport()) return refuse();
-    const [{ data, error }, { data: formules }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre')]);
+    const [{ data, error }, { data: formules }, { data: idts }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre'),
+      sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif').neq('type', 'plateforme')]);
+    const IDT = Object.fromEntries((idts || []).map((x) => [x.id, x]));
+    const LIB_IDT = { non_fournie: ['Pièce non fournie', 'info'], en_attente: ['Pièce à vérifier', 'alerte'], verifiee: ['Identité vérifiée', 'ok'], refusee: ['Pièce refusée', 'ko'] };
     if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
     const aujourd = new Date().toISOString().slice(0, 10);
     vue.innerHTML = `<p><a href="#/reglages">← Réglages</a></p><h1>Marchands</h1>
       <p class="discret">Groupeurs : commission en % de leur marge, retenue avant versement. Vendeurs : abonnement mensuel, sans commission. Les versements se font dans <a href="#/versements">Versements</a>.</p>
       ${(data || []).map((m) => `<div class="carte ev-cmd">
-        <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span>${m.verification === 'verifie' ? '<span class="badge badge-ok">✓ Vérifié</span>' : '<span class="badge badge-info">Identifié</span>'}
-          ${m.statut === 'suspendu' ? '<span class="badge badge-ko">Suspendu</span>' : ''}${m.type === 'vendeur' && !m.a_jour ? '<span class="badge badge-ko">Abonnement expiré</span>' : ''}</span></div>
+        <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span>${m.verification === 'verifie' ? '<span class="badge badge-ok">✓ Boutique visitée</span>' : ''}
+          ${m.statut === 'suspendu' ? '<span class="badge badge-ko">Suspendu</span>' : ''}${m.type === 'vendeur' && !m.a_jour ? '<span class="badge badge-ko">Abonnement expiré</span>' : ''}
+          ${IDT[m.id] ? `<span class="badge badge-${LIB_IDT[IDT[m.id].identite_statut][1]}">${LIB_IDT[IDT[m.id].identite_statut][0]}</span>` : ''}</span></div>
+        ${IDT[m.id] && IDT[m.id].identite_statut === 'en_attente' ? `<div class="carte-interne" data-idt="${m.id}"><button class="btn btn-petit" data-voir-idt="${m.id}">Voir la pièce et décider</button></div>` : ''}
         <p class="discret">${m.type === 'groupeur' ? 'Groupeur' : 'Vendeur'} · ${esc(m.ville || '')} · <a href="${esc(waLien(m.telephone || '', 'Bonjour, '))}" target="_blank" rel="noopener">${esc(m.telephone || '')}</a> · depuis le ${esc(date(m.cree_le))}
           ${m.type === 'vendeur' ? ` · formule <b>${esc(LIB_FORMULE[m.formule] || m.formule || '-')}</b>${m.abonnement_jusqu_au ? ' jusqu\'au ' + esc(date(m.abonnement_jusqu_au)) : ''}` : ''}</p>
         <div class="ls-chiffres">
@@ -259,8 +264,28 @@ window.IP_PLATEFORME = function (ctx) {
         toast(`Abonnement de ${fcfa(t)} enregistré : un mois de plus, le vendeur est prévenu`); ctx.router();
       });
     }));
+    vue.querySelectorAll('[data-voir-idt]').forEach((b) => b.addEventListener('click', async () => {
+      const x = IDT[b.dataset.voirIdt];
+      const signe = async (p) => (p ? (await sb.storage.from('candidatures').createSignedUrl(p, 3600)).data?.signedUrl : null);
+      const [r, v, sf] = await Promise.all([signe(x.identite_recto), signe(x.identite_verso), signe(x.identite_selfie)]);
+      const nomP = { cni: 'Carte d\'identité', permis: 'Permis', passeport: 'Passeport', electeur: 'Carte d\'électeur' }[x.identite_piece_type] || 'Pièce';
+      const img = (u, l) => u ? `<figure class="cand-img"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a><figcaption>${esc(l)}</figcaption></figure>` : '';
+      const z = b.parentElement;
+      z.innerHTML = `<div class="cand-imgs">${img(r, nomP + (v ? ' (recto)' : ''))}${img(v, nomP + ' (verso)')}${img(sf, 'Avec la pièce')}</div>
+        <div class="boutons" style="margin-top:8px"><button class="btn btn-ok btn-petit" data-idt-ok="1">Identité vérifiée</button><button class="btn btn-ko btn-petit" data-idt-ok="0">Refuser</button></div>`;
+      z.querySelectorAll('[data-idt-ok]').forEach((k) => k.addEventListener('click', () => {
+        const ok = k.dataset.idtOk === '1';
+        const motif = ok ? null : prompt('Motif du refus (le marchand le verra) :');
+        if (!ok && !motif) return;
+        occupe(k, async () => {
+          const { error: e } = await sb.rpc('verifier_identite', { p_marchand: x.id, p_ok: ok, p_motif: motif });
+          if (e) { toast(msgErreur(e), 'ko'); return; }
+          toast(ok ? 'Identité vérifiée, le marchand est prévenu' : 'Refusé, le marchand est prévenu'); ctx.router();
+        });
+      }));
+    }));
     vue.querySelectorAll('[data-badge]').forEach((b) => b.addEventListener('click', () => occupe(b, () => maj(b.dataset.badge,
-      b.dataset.v === 'verifie' ? { verification: 'identifie', verifie_le: null } : { verification: 'verifie', verifie_le: new Date().toISOString() }, 'Badge mis à jour'))));
+      b.dataset.v === 'verifie' ? { verification: IDT[b.dataset.badge] && IDT[b.dataset.badge].identite_statut === 'verifiee' ? 'identifie' : 'nouveau', verifie_le: null } : { verification: 'verifie', verifie_le: new Date().toISOString() }, 'Badge mis à jour'))));
     vue.querySelectorAll('[data-statut]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.s === 'actif' && !confirm('Suspendre ce marchand ? Sa boutique et son espace seront fermés.')) return;
       occupe(b, () => maj(b.dataset.statut, { statut: b.dataset.s === 'actif' ? 'suspendu' : 'actif' }, b.dataset.s === 'actif' ? 'Marchand suspendu' : 'Marchand réactivé'));
@@ -278,7 +303,10 @@ window.IP_PLATEFORME = function (ctx) {
     const aVerser = (data || []).filter((m) => m.a_verser > 0);
     const aEncaisser = (data || []).filter((m) => m.a_encaisser > 0);
     const abos = (data || []).filter((m) => m.type === 'vendeur' && m.abonnement_jusqu_au && new Date(m.abonnement_jusqu_au) <= new Date(Date.now() + 5 * 864e5));
-    const ligneVerser = (m) => `<form class="carte ev-cmd form-verser" data-id="${m.id}">
+    const { data: idts } = await sb.from('groupeurs').select('id,identite_statut').neq('type', 'plateforme');
+    const idOk = Object.fromEntries((idts || []).map((x) => [x.id, x.identite_statut === 'verifiee']));
+    const ligneVerser = (m) => !idOk[m.id] ? `<div class="carte ev-cmd"><div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_verser)}</b></div>
+      <div class="alerte alerte-alerte">Identité pas encore vérifiée : pas de versement possible. Le marchand doit envoyer sa pièce depuis son espace (Mes gains), puis vous la validez dans <a href="#/marchands">Marchands</a>.</div></div>` : `<form class="carte ev-cmd form-verser" data-id="${m.id}">
       <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_verser)}</b></div>
       <p class="discret">Verser sur : ${[m.numero_tmoney && 'T-Money ' + esc(m.numero_tmoney), m.numero_flooz && 'Flooz ' + esc(m.numero_flooz), m.lien_paiement && `<a href="${esc(m.lien_paiement)}" target="_blank" rel="noopener">son lien</a>`].filter(Boolean).join(' · ') || '<b>aucun numéro : demandez-le-lui</b>'}</p>
       <div class="rangee" style="align-items:flex-end"><div><label>Envoyé par</label><select name="op"><option value="tmoney">T-Money</option><option value="flooz">Flooz</option><option value="virement">Virement</option><option value="especes">Espèces</option></select></div>
