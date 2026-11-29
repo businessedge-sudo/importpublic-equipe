@@ -50,7 +50,7 @@
       const { data } = await sb.from('profils').select('*').eq('id', etat.session.user.id).maybeSingle();
       etat.profil = data;
     }
-    const g = await sb.from('groupeurs').select('*').order('created_at').limit(1).maybeSingle();
+    const g = await sb.from('groupeurs').select('*').eq('type', 'plateforme').order('created_at').limit(1).maybeSingle();
     etat.groupeur = g.data;
     etat.niveauData = null;
     if (etat.session) {
@@ -127,7 +127,7 @@
                      pistes: ops.vuePistes, piste: ops.vuePiste, utilisateurs: ops.vueUtilisateurs,
                      offres: offresMod.vueOffres, offre: offresMod.vueOffre,
                      messages: vueMessages, alertes: vueAlertes, document: vueDocument, 'bon-commande': vueBonCommande,
-                     'client-whatsapp': vueClientWhatsApp, liens: vueLiens };
+                     'client-whatsapp': vueClientWhatsApp, liens: vueLiens, ...plateforme.routes };
     vue.innerHTML = '<div class="chargement">Chargement…</div>';
     Promise.resolve((routes[m[0] || ''] || vueAccueil)(m[1], params)).catch((e) => {
       vue.innerHTML = `<div class="carte"><div class="alerte alerte-ko">${esc(msgErreur(e))}</div>
@@ -1809,8 +1809,10 @@
     const membres = estAdmin()
       ? (await sb.from('profils').select('id,nom_complet,telephone,email,role').in('role', ['admin', 'assistant', 'groupeur']).order('nom_complet')).data || []
       : [];
+    const plat = await plateforme.sectionsReglages();
     vue.innerHTML = `
       <h1>Réglages</h1>
+      ${plateforme.cartesReglages()}
       ${estSupport() ? `<a class="carte lien-carte" href="#/liens" style="display:block;text-decoration:none;color:inherit">
         <h2>📊 Liens de suivi</h2><p class="discret" style="margin:0">Un lien par campagne de communication (Facebook, statut WhatsApp, affiche…) pour savoir combien de personnes viennent, s'inscrivent et achètent.</p></a>` : ''}
       <div class="deux-colonnes egales">
@@ -1852,7 +1854,9 @@
           <button class="btn btn-second btn-large" style="margin-top:10px">Ajouter</button>
         </form>
       </div>` : ''}
-      </div>`;
+      </div>
+      ${plat.html}`;
+    plat.brancher();
 
     document.getElementById('form-g').addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -2255,6 +2259,7 @@
   // Produits à l'étude, opérations, coûts, utilisateurs (operations.js)
   const ops = window.IP_OPS({ etat, vue, router: () => router(), estFinance, estAdmin, estStaff });
   // Articles disponibles à Lomé (offres.js)
+  const plateforme = window.IP_PLATEFORME({ etat, vue, router: () => router() });
   const offresMod = window.IP_OFFRES({ etat, vue, router: () => router(), estSupport, estStaff, ongletsCampagnes: (a) => ops.ongletsCampagnes(a) });
 
   demarrer();
