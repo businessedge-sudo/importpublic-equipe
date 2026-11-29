@@ -22,10 +22,11 @@ window.IP_PLATEFORME = function (ctx) {
       sb.from('fonctionnalites').select('*').order('code'),
       sb.from('testeurs').select('user_id, profils(nom_complet,telephone,email)'),
       sb.from('tarifs_colis').select('*'),
-      sb.from('parametres').select('cle,valeur,libelle').like('cle', 'colis_%').order('cle'),
+      sb.from('parametres').select('cle,valeur,libelle').or('cle.like.colis_%,cle.like.commission_%,cle.like.abonnement_%').order('cle'),
       sb.from('villes_colis').select('*').order('zone').order('nom'),
       sb.from('points_retrait').select('id,nom,ville,actif,collecte').order('ville')]);
     etat.etatsFonctions = Object.fromEntries((fonctions || []).map((f) => [f.code, f.etat]));
+    etat.formulesBoutique = (await sb.from('formules_boutique').select('*').order('ordre')).data || [];
     const tarif = (z, t) => ((tarifs || []).find((x) => x.zone === z && x.taille === t) || {}).prix;
     const html = `
       <div class="carte" id="carte-fonctions"><h2>Nouvelles fonctionnalités</h2>
@@ -43,9 +44,16 @@ window.IP_PLATEFORME = function (ctx) {
         <table class="tableau"><thead><tr><th></th>${TAILLES.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
         ${[1, 2, 3].map((z) => `<tr><th>Zone ${z}</th>${TAILLES.map(([t]) => `<td><input type="number" min="0" step="50" data-tarif="${z}-${t}" value="${tarif(z, t) ?? ''}" style="width:100%"></td>`).join('')}</tr>`).join('')}
         </tbody></table>
-        ${(params || []).map((p) => `<label>${esc(p.libelle || p.cle)}</label><input type="number" min="0" step="any" data-param="${esc(p.cle)}" value="${Number(p.valeur)}">`).join('')}
+        ${(params || []).filter((p) => p.cle.startsWith('colis_')).map((p) => `<label>${esc(p.libelle || p.cle)}</label><input type="number" min="0" step="any" data-param="${esc(p.cle)}" value="${Number(p.valeur)}">`).join('')}
         <button class="btn" style="margin-top:12px">Enregistrer les tarifs</button>
       </form>
+      <form class="carte" id="form-formules"><h2>Vendeurs et groupeurs : tarifs</h2>
+        ${(params || []).filter((p) => !p.cle.startsWith('colis_')).map((p) => `<label>${esc(p.libelle || p.cle)}</label><input type="number" min="0" step="any" data-param2="${esc(p.cle)}" value="${Number(p.valeur)}">`).join('')}
+        <h3>Formules des boutiques</h3>
+        <table class="tableau"><thead><tr><th>Formule</th><th>Prix / mois</th><th>Articles max (vide = illimité)</th><th>Mises en avant</th></tr></thead><tbody>
+        ${(etat.formulesBoutique || []).map((f) => `<tr><td>${esc(f.nom)}</td><td><input type="number" min="0" data-f="${f.code}" data-c="prix" value="${f.prix}" ${f.code === 'essai' ? 'disabled' : ''}></td>
+          <td><input type="number" min="1" data-f="${f.code}" data-c="max_articles" value="${f.max_articles ?? ''}"></td><td><input type="number" min="0" data-f="${f.code}" data-c="mises_en_avant" value="${f.mises_en_avant}"></td></tr>`).join('')}</tbody></table>
+        <button class="btn" style="margin-top:12px">Enregistrer</button></form>
       <div class="carte"><h2>Envoi de colis : villes et points</h2>
         <p class="discret">La zone d'un trajet = l'écart entre les zones des deux villes (Lomé = 0). Les points « dépôt » reçoivent les colis à envoyer.</p>
         <table class="tableau"><thead><tr><th>Ville</th><th>Zone</th><th>Desservie</th></tr></thead><tbody>
@@ -97,6 +105,23 @@ window.IP_PLATEFORME = function (ctx) {
             toast('Tarifs enregistrés');
           });
         });
+        document.getElementById('form-formules').addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          occupe(ev.target.querySelector('button'), async () => {
+            for (const i of vue.querySelectorAll('[data-param2]')) {
+              const r = await sb.from('parametres').update({ valeur: Number(i.value) }).eq('cle', i.dataset.param2);
+              if (r.error) { toast(msgErreur(r.error), 'ko'); return; }
+            }
+            const parF = {};
+            vue.querySelectorAll('[data-f]').forEach((i) => { (parF[i.dataset.f] = parF[i.dataset.f] || {})[i.dataset.c] = i.value === '' ? null : Number(i.value); });
+            for (const [code, ch] of Object.entries(parF)) {
+              if (code === 'essai') delete ch.prix;
+              const r = await sb.from('formules_boutique').update(ch).eq('code', code);
+              if (r.error) { toast(msgErreur(r.error), 'ko'); return; }
+            }
+            toast('Tarifs vendeurs et groupeurs enregistrés');
+          });
+        });
         vue.querySelectorAll('[data-ville-zone]').forEach((i) => i.addEventListener('change', async () => {
           const { error } = await sb.from('villes_colis').update({ zone: Number(i.value) }).eq('nom', i.dataset.villeZone);
           toast(error ? msgErreur(error) : 'Zone enregistrée', error ? 'ko' : undefined);
@@ -122,7 +147,8 @@ window.IP_PLATEFORME = function (ctx) {
 
   const cartesReglages = () => estSupport() ? `<div class="tuiles tuiles-liens">
       <a class="tuile bleu" href="#/candidatures"><span class="tuile-ico">${window.ICO.utilisateur}</span><b>Candidatures</b><span>Vendeurs et groupeurs</span></a>
-      <a class="tuile vert" href="#/marchands"><span class="tuile-ico">${window.ICO.sac}</span><b>Marchands</b><span>Boutiques, badges, facturation</span></a>
+      <a class="tuile vert" href="#/marchands"><span class="tuile-ico">${window.ICO.sac}</span><b>Marchands</b><span>Boutiques, badges, abonnements</span></a>
+      ${estAdmin() ? `<a class="tuile" href="#/versements"><span class="tuile-ico">${window.ICO.sac}</span><b>Versements</b><span>À verser, à encaisser</span></a>` : ''}
       ${estAdmin() || (etat.etatsFonctions || {}).envoi_colis === 'ouverte' ? `<a class="tuile orange" href="#/envois"><span class="tuile-ico">${window.ICO.camion}</span><b>Envois de colis</b><span>Dépôts, convois, remises</span></a>` : ''}</div>` : '';
 
   // ==================================================================
@@ -188,41 +214,49 @@ window.IP_PLATEFORME = function (ctx) {
   // ==================================================================
   // Marchands
   // ==================================================================
+  const LIB_FORMULE = { essai: 'Essai gratuit', starter: 'Starter', pro: 'Pro', premium: 'Premium' };
   async function vueMarchands() {
     if (!estSupport()) return refuse();
-    const { data, error } = await sb.rpc('stats_marchands');
+    const [{ data, error }, { data: formules }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre')]);
     if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
-    const total = (data || []).reduce((t, m) => t + Number(m.a_facturer || 0), 0);
+    const aujourd = new Date().toISOString().slice(0, 10);
     vue.innerHTML = `<p><a href="#/reglages">← Réglages</a></p><h1>Marchands</h1>
-      <p class="discret">Groupeurs : forfait par groupage publié. Vendeurs : commission en % des paiements validés. La période d'essai n'est pas facturée.</p>
-      ${(data || []).length ? `<div class="carte"><b>Total à facturer : ${fcfa(total)}</b></div>` : ''}
+      <p class="discret">Groupeurs : commission en % de leur marge, retenue avant versement. Vendeurs : abonnement mensuel, sans commission. Les versements se font dans <a href="#/versements">Versements</a>.</p>
       ${(data || []).map((m) => `<div class="carte ev-cmd">
         <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span>${m.verification === 'verifie' ? '<span class="badge badge-ok">✓ Vérifié</span>' : '<span class="badge badge-info">Identifié</span>'}
-          ${m.statut === 'suspendu' ? '<span class="badge badge-ko">Suspendu</span>' : ''}</span></div>
-        <p class="discret">${m.type === 'groupeur' ? 'Groupeur' : 'Vendeur'} · ${esc(m.ville || '')} · <a href="${esc(waLien(m.telephone || '', 'Bonjour, '))}" target="_blank" rel="noopener">${esc(m.telephone || '')}</a> · depuis le ${esc(date(m.cree_le))}</p>
+          ${m.statut === 'suspendu' ? '<span class="badge badge-ko">Suspendu</span>' : ''}${m.type === 'vendeur' && !m.a_jour ? '<span class="badge badge-ko">Abonnement expiré</span>' : ''}</span></div>
+        <p class="discret">${m.type === 'groupeur' ? 'Groupeur' : 'Vendeur'} · ${esc(m.ville || '')} · <a href="${esc(waLien(m.telephone || '', 'Bonjour, '))}" target="_blank" rel="noopener">${esc(m.telephone || '')}</a> · depuis le ${esc(date(m.cree_le))}
+          ${m.type === 'vendeur' ? ` · formule <b>${esc(LIB_FORMULE[m.formule] || m.formule || '-')}</b>${m.abonnement_jusqu_au ? ' jusqu\'au ' + esc(date(m.abonnement_jusqu_au)) : ''}` : ''}</p>
         <div class="ls-chiffres">
           <div><b>${m.type === 'groupeur' ? m.campagnes_publiees : m.articles}</b><span>${m.type === 'groupeur' ? 'Groupages publiés' : 'Articles en vente'}</span></div>
-          <div><b>${m.commandes}</b><span>Commandes</span></div><div><b>${fcfa(m.encaisse)}</b><span>Encaissé par lui</span></div>
-          <div><b>${fcfa(m.a_facturer)}</b><span>À facturer</span></div></div>
-        <form class="rangee form-marchand" data-id="${m.id}" style="align-items:flex-end">
-          ${m.type === 'groupeur' ? `<div><label>Forfait par groupage (F)</label><input name="forfait" type="number" min="0" value="${m.forfait_campagne ?? ''}"></div>`
-            : `<div><label>Commission (%)</label><input name="taux" type="number" min="0" max="50" step="0.5" value="${m.taux_commission ?? ''}"></div>`}
-          <div><label>Essai gratuit jusqu'au</label><input name="essai" type="date" value="${m.essai_jusqu_au || ''}"></div>
-          <div><button class="btn btn-second">Enregistrer</button></div></form>
+          <div><b>${fcfa(m.ventes)}</b><span>Ventes encaissées</span></div>
+          ${m.type === 'groupeur' ? `<div><b>${fcfa(m.commission)}</b><span>Commission gagnée</span></div>` : ''}
+          <div><b>${fcfa(m.en_attente)}</b><span>En attente</span></div><div><b>${fcfa(m.a_verser)}</b><span>À lui verser</span></div>
+          ${m.a_encaisser ? `<div><b>${fcfa(m.a_encaisser)}</b><span>Commission à encaisser</span></div>` : ''}</div>
+        ${m.type === 'groupeur' ? `<form class="rangee form-marchand" data-id="${m.id}" style="align-items:flex-end">
+            <div><label>Commission (% de sa marge)</label><input name="taux" type="number" min="0" max="50" step="0.5" value="${m.taux_commission ?? 10}"></div>
+            <div><button class="btn btn-second">Enregistrer</button></div></form>`
+          : `<form class="rangee form-abo" data-id="${m.id}" style="align-items:flex-end">
+            <div><label>Abonnement payé : formule</label><select name="formule">${(formules || []).filter((f) => f.prix > 0).map((f) => `<option value="${f.code}"${f.code === (m.formule === 'essai' ? 'starter' : m.formule) ? ' selected' : ''}>${esc(f.nom)} · ${fcfa(f.prix)}</option>`).join('')}</select></div>
+            <div><label>Référence du paiement</label><input name="ref" required></div>
+            <div><button class="btn btn-second">Enregistrer le paiement (+1 mois)</button></div></form>`}
         <div class="boutons">
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/boutique/${esc(m.slug)}" target="_blank" rel="noopener">Voir la boutique</a>
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}" target="_blank" rel="noopener">Son espace</a>
           <button class="btn btn-second btn-petit" data-badge="${m.id}" data-v="${m.verification}">${m.verification === 'verifie' ? 'Retirer le badge vérifié' : 'Boutique visitée : badge vérifié'}</button>
           <button class="btn btn-lien btn-petit" data-statut="${m.id}" data-s="${m.statut}">${m.statut === 'actif' ? 'Suspendre' : 'Réactiver'}</button></div>
       </div>`).join('') || '<div class="carte vide">Aucun vendeur ni groupeur pour l\'instant.</div>'}`;
-    const maj = (id, champs, msg) => sb.from('groupeurs').update(champs).eq('id', id).then(({ error }) => { if (error) toast(msgErreur(error), 'ko'); else { toast(msg); ctx.router(); } });
+    const maj = (id, champs, msg) => sb.from('groupeurs').update(champs).eq('id', id).then(({ error: e }) => { if (e) toast(msgErreur(e), 'ko'); else { toast(msg); ctx.router(); } });
     vue.querySelectorAll('.form-marchand').forEach((f) => f.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      occupe(f.querySelector('button'), () => maj(f.dataset.id, { taux_commission: Number(f.taux.value) }, 'Commission enregistrée'));
+    }));
+    vue.querySelectorAll('.form-abo').forEach((f) => f.addEventListener('submit', (ev) => {
+      ev.preventDefault();
       occupe(f.querySelector('button'), async () => {
-        const ch = { essai_jusqu_au: f.essai.value || null };
-        if (f.forfait) ch.forfait_campagne = f.forfait.value === '' ? null : Number(f.forfait.value);
-        if (f.taux) ch.taux_commission = f.taux.value === '' ? null : Number(f.taux.value);
-        await maj(f.dataset.id, ch, 'Conditions enregistrées');
+        const { data: t, error: e } = await sb.rpc('regler_marchand', { p_marchand: f.dataset.id, p_sens: 'abonnement', p_operateur: 'tmoney', p_reference: f.ref.value, p_numero: null, p_formule: f.formule.value });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        toast(`Abonnement de ${fcfa(t)} enregistré : un mois de plus, le vendeur est prévenu`); ctx.router();
       });
     }));
     vue.querySelectorAll('[data-badge]').forEach((b) => b.addEventListener('click', () => occupe(b, () => maj(b.dataset.badge,
@@ -230,6 +264,43 @@ window.IP_PLATEFORME = function (ctx) {
     vue.querySelectorAll('[data-statut]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.s === 'actif' && !confirm('Suspendre ce marchand ? Sa boutique et son espace seront fermés.')) return;
       occupe(b, () => maj(b.dataset.statut, { statut: b.dataset.s === 'actif' ? 'suspendu' : 'actif' }, b.dataset.s === 'actif' ? 'Marchand suspendu' : 'Marchand réactivé'));
+    }));
+    void aujourd;
+  }
+
+  // ==================================================================
+  // Versements : ce qu'Import Public doit verser aux marchands, et ce qu'ils lui doivent
+  // ==================================================================
+  async function vueVersements() {
+    if (!estAdmin()) return refuse();
+    const { data, error } = await sb.rpc('stats_marchands');
+    if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
+    const aVerser = (data || []).filter((m) => m.a_verser > 0);
+    const aEncaisser = (data || []).filter((m) => m.a_encaisser > 0);
+    const abos = (data || []).filter((m) => m.type === 'vendeur' && m.abonnement_jusqu_au && new Date(m.abonnement_jusqu_au) <= new Date(Date.now() + 5 * 864e5));
+    const ligneVerser = (m) => `<form class="carte ev-cmd form-verser" data-id="${m.id}">
+      <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_verser)}</b></div>
+      <p class="discret">Verser sur : ${[m.numero_tmoney && 'T-Money ' + esc(m.numero_tmoney), m.numero_flooz && 'Flooz ' + esc(m.numero_flooz), m.lien_paiement && `<a href="${esc(m.lien_paiement)}" target="_blank" rel="noopener">son lien</a>`].filter(Boolean).join(' · ') || '<b>aucun numéro : demandez-le-lui</b>'}</p>
+      <div class="rangee" style="align-items:flex-end"><div><label>Envoyé par</label><select name="op"><option value="tmoney">T-Money</option><option value="flooz">Flooz</option><option value="virement">Virement</option><option value="especes">Espèces</option></select></div>
+        <div><label>Référence du transfert</label><input name="ref" required></div><div><button class="btn btn-ok">Versement fait</button></div></div></form>`;
+    vue.innerHTML = `<p><a href="#/reglages">← Réglages</a></p><h1>Versements</h1>
+      <p class="discret">Faites le transfert depuis votre compte, puis enregistrez-le ici : le marchand est prévenu et le détail apparaît dans son espace.</p>
+      <h2>À verser aux marchands</h2>${aVerser.map(ligneVerser).join('') || '<div class="carte vide">Rien à verser pour le moment.</div>'}
+      ${aEncaisser.length ? `<h2>Commissions à encaisser (ventes payées en espèces)</h2>${aEncaisser.map((m) => `<form class="carte ev-cmd form-encaisser" data-id="${m.id}">
+        <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_encaisser)}</b></div>
+        <div class="rangee" style="align-items:flex-end"><div><label>Référence</label><input name="ref" required></div><div><button class="btn btn-second">Commission reçue</button></div></div></form>`).join('')}` : ''}
+      <h2>Abonnements boutiques (échéance dans 5 jours ou dépassée)</h2>
+      ${abos.map((m) => `<div class="carte ev-cmd"><div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span class="badge badge-${m.a_jour ? 'alerte' : 'ko'}">${esc(LIB_FORMULE[m.formule] || '')} · ${esc(date(m.abonnement_jusqu_au))}</span></div>
+        <p class="discret"><a href="#/marchands">Enregistrer le paiement dans Marchands</a> · <a href="${esc(waLien(m.telephone || '', 'Bonjour, votre abonnement Import Public arrive à échéance. '))}" target="_blank" rel="noopener">Lui écrire</a></p></div>`).join('') || '<div class="carte vide">Aucune échéance proche.</div>'}`;
+    vue.querySelectorAll('.form-verser, .form-encaisser').forEach((f) => f.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const verser = f.classList.contains('form-verser');
+      occupe(f.querySelector('button'), async () => {
+        const { data: t, error: e } = await sb.rpc('regler_marchand', { p_marchand: f.dataset.id, p_sens: verser ? 'versement' : 'encaissement',
+          p_operateur: f.op ? f.op.value : 'tmoney', p_reference: f.ref.value, p_numero: null, p_formule: null });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        toast(`${fcfa(t)} enregistré, le marchand est prévenu`); ctx.router();
+      });
     }));
   }
 
@@ -348,8 +419,26 @@ window.IP_PLATEFORME = function (ctx) {
     });
   }
 
+  // Campagne proposée par un groupeur : qui, coût déclaré, marge, commission
+  async function bandeauCampagne(c) {
+    if (!c || !c.groupeur_id) return;
+    const { data: g } = await sb.from('groupeurs').select('nom,type,taux_commission,whatsapp').eq('id', c.groupeur_id).maybeSingle();
+    if (!g || g.type === 'plateforme') return;
+    const marge = c.cout_unitaire != null ? c.prix_unitaire - c.cout_unitaire : null;
+    const html = `<div class="alerte alerte-info bandeau-groupeur">Groupage proposé par <b>${esc(g.nom)}</b>${c.statut === 'brouillon' ? ' · <b>à vérifier et publier</b>' : ''} ·
+      coût déclaré ${c.cout_unitaire != null ? fcfa(c.cout_unitaire) + '/pièce · marge ' + fcfa(marge) + '/pièce · votre commission ' + fcfa(Math.round(marge * Number(g.taux_commission || 10) / 100)) + '/pièce' : '<b>non renseigné</b>'}
+      ${g.whatsapp ? ` · <a href="${esc(waLien(g.whatsapp, 'Bonjour, à propos de votre groupage « ' + c.titre + ' » : '))}" target="_blank" rel="noopener">écrire au groupeur</a>` : ''}</div>`;
+    let essais = 0;
+    const t = setInterval(() => {
+      const h1 = vue.querySelector('h1');
+      if (h1 && !vue.querySelector('.bandeau-groupeur')) { h1.insertAdjacentHTML('afterend', html); clearInterval(t); }
+      if (++essais > 60) clearInterval(t);
+    }, 50);
+  }
+
   return {
-    routes: { candidatures: vueCandidatures, candidature: vueCandidature, marchands: vueMarchands, envois: vueEnvois },
+    bandeauCampagne,
+    routes: { candidatures: vueCandidatures, candidature: vueCandidature, marchands: vueMarchands, versements: vueVersements, envois: vueEnvois },
     sectionsReglages, cartesReglages
   };
 };

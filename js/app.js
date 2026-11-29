@@ -372,6 +372,7 @@
       if (r.error) throw r.error;
       if (!r.data) { vue.innerHTML = '<div class="carte vide">Campagne introuvable.</div>'; return; }
       c = r.data;
+      plateforme.bandeauCampagne(c);
       const o = await sb.from('commandes').select('*, profils(id,nom_complet,telephone,pays,region,via_whatsapp), colis(reference,statut)').eq('campagne_id', id).order('created_at');
       if (o.error) throw o.error;
       commandes = o.data;
