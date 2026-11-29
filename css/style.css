@@ -1506,3 +1506,8 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .ev-onglets .pastille { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: #e11d48; color: #fff; font-size: .75rem; text-align: center; }
 .tuiles-liens .tuile b { font-size: 1.1rem; }
 @media (min-width: 900px) { .tuiles-liens { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.choix-type label { cursor: pointer; }
+.choix-type input[type=radio] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent, #f15a24); }
+.choix-type label span { display: flex; flex-direction: column; gap: 2px; }
+.choix-type label small { font-weight: 400; opacity: .7; }
+.choix-type label:has(input:checked) { border-color: var(--accent, #f15a24); background: rgba(241,90,36,.06); }
