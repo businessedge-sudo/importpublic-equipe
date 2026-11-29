@@ -25,6 +25,7 @@ window.IP_PLATEFORME = function (ctx) {
       sb.from('parametres').select('cle,valeur,libelle').like('cle', 'colis_%').order('cle'),
       sb.from('villes_colis').select('*').order('zone').order('nom'),
       sb.from('points_retrait').select('id,nom,ville,actif,collecte').order('ville')]);
+    etat.etatsFonctions = Object.fromEntries((fonctions || []).map((f) => [f.code, f.etat]));
     const tarif = (z, t) => ((tarifs || []).find((x) => x.zone === z && x.taille === t) || {}).prix;
     const html = `
       <div class="carte" id="carte-fonctions"><h2>Nouvelles fonctionnalités</h2>
@@ -122,7 +123,7 @@ window.IP_PLATEFORME = function (ctx) {
   const cartesReglages = () => estSupport() ? `<div class="tuiles tuiles-liens">
       <a class="tuile bleu" href="#/candidatures"><span class="tuile-ico">${window.ICO.utilisateur}</span><b>Candidatures</b><span>Vendeurs et groupeurs</span></a>
       <a class="tuile vert" href="#/marchands"><span class="tuile-ico">${window.ICO.sac}</span><b>Marchands</b><span>Boutiques, badges, facturation</span></a>
-      <a class="tuile orange" href="#/envois"><span class="tuile-ico">${window.ICO.camion}</span><b>Envois de colis</b><span>Dépôts, convois, remises</span></a></div>` : '';
+      ${estAdmin() || (etat.etatsFonctions || {}).envoi_colis === 'ouverte' ? `<a class="tuile orange" href="#/envois"><span class="tuile-ico">${window.ICO.camion}</span><b>Envois de colis</b><span>Dépôts, convois, remises</span></a>` : ''}</div>` : '';
 
   // ==================================================================
   // Candidatures
@@ -143,7 +144,8 @@ window.IP_PLATEFORME = function (ctx) {
     const { data: c } = await sb.from('candidatures_marchand').select('*, profils:user_id(nom_complet,telephone,email,reference)').eq('id', id).maybeSingle();
     if (!c) { vue.innerHTML = '<div class="carte vide">Candidature introuvable.</div>'; return; }
     const signe = async (p) => (p ? (await sb.storage.from('candidatures').createSignedUrl(p, 3600)).data?.signedUrl : null);
-    const [piece, selfie, ...photos] = await Promise.all([signe(c.piece_path), signe(c.selfie_path), ...(c.photos || []).map(signe)]);
+    const [piece, verso, selfie, ...photos] = await Promise.all([signe(c.piece_path), signe(c.piece_verso_path), signe(c.selfie_path), ...(c.photos || []).map(signe)]);
+    const nomPiece = { cni: 'Carte d\'identité', passeport: 'Passeport', electeur: 'Carte d\'électeur' }[c.piece_type] || 'Pièce d\'identité';
     const img = (u, l) => u ? `<figure class="cand-img"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(l)}"></a><figcaption>${esc(l)}</figcaption></figure>` : '';
     const p = c.profils || {};
     vue.innerHTML = `<p><a href="#/candidatures">← Candidatures</a></p>
@@ -163,7 +165,7 @@ window.IP_PLATEFORME = function (ctx) {
         <div class="boutons"><button class="btn btn-ok" id="valider">Valider et ouvrir son espace</button><button class="btn btn-ko" id="refuser">Refuser</button></div></div>`
         : `<div class="carte"><p>${c.statut === 'validee' ? 'Validée' : 'Refusée'} le ${esc(date(c.traitee_le))}${c.motif_refus ? ' · ' + esc(c.motif_refus) : ''}.</p>${c.marchand_id ? '<a class="btn btn-second" href="#/marchands">Voir dans Marchands</a>' : ''}</div>`}
       </div><div class="colonne"><div class="carte"><h2>Pièces</h2><div class="cand-imgs">
-        ${img(piece, 'Pièce d\'identité')}${img(selfie, 'Photo avec la pièce')}${photos.map((u, i) => img(u, 'Boutique ' + (i + 1))).join('')}</div></div></div></div>`;
+        ${img(piece, nomPiece + (verso ? ' (recto)' : ''))}${img(verso, nomPiece + ' (verso)')}${img(selfie, 'Photo avec la pièce')}${photos.map((u, i) => img(u, 'Boutique ' + (i + 1))).join('')}</div></div></div></div>`;
     const v = document.getElementById('valider');
     if (v) {
       v.addEventListener('click', () => occupe(v, async () => {
@@ -235,7 +237,8 @@ window.IP_PLATEFORME = function (ctx) {
   // Envois de colis
   // ==================================================================
   async function vueEnvois(id, params) {
-    if (!estSupport()) return refuse();
+    const { data: acces } = await sb.rpc('colis_equipe');
+    if (!acces) { vue.innerHTML = '<div class="carte vide">L\'envoi de colis n\'est pas encore ouvert.</div>'; return; }
     if (id) return vueEnvoi(id);
     const onglet = params.get('vue') || 'deposer';
     const [{ data: envois }, { data: convois }] = await Promise.all([
