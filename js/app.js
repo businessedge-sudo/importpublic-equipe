@@ -178,12 +178,23 @@
       compte(sb.from('campagnes').select('id', { count: 'exact', head: true }).in('statut', ['commandee', 'entrepot_chine', 'en_transit', 'arrivee'])),
       compte(sb.from('pistes').select('id', { count: 'exact', head: true }).not('statut', 'in', '(lancee,abandonnee)'))
     ]);
+    // Vendeurs et groupeurs : ce qui attend une action
+    const [candidatures, identites, proposees, aVerser] = estSupport() ? await Promise.all([
+      compte(sb.from('candidatures_marchand').select('id', { count: 'exact', head: true }).eq('statut', 'en_attente')),
+      compte(sb.from('groupeurs').select('id', { count: 'exact', head: true }).eq('identite_statut', 'en_attente')),
+      compte(sb.from('campagnes').select('id', { count: 'exact', head: true }).eq('statut', 'brouillon').not('proposee_le', 'is', null)),
+      estAdmin() ? sb.from('ventes_marchand').select('marchand_id').eq('statut', 'disponible').then((r) => new Set((r.data || []).map((x) => x.marchand_id)).size) : 0
+    ]) : [0, 0, 0, 0];
     const g = etat.groupeur || {};
     const I = window.ICO;
     const aFaire = [
       estFinance() && aVerifier && `${aVerifier} paiement${aVerifier > 1 ? 's' : ''} à vérifier`,
       nouvelles && `${nouvelles} demande${nouvelles > 1 ? 's' : ''} à chiffrer`,
-      aRembourser && `${aRembourser} remboursement${aRembourser > 1 ? 's' : ''} à faire`
+      aRembourser && `${aRembourser} remboursement${aRembourser > 1 ? 's' : ''} à faire`,
+      candidatures && `${candidatures} candidature${candidatures > 1 ? 's' : ''} vendeur ou groupeur`,
+      identites && `${identites} pièce${identites > 1 ? 's' : ''} d'identité à vérifier`,
+      proposees && `${proposees} groupage${proposees > 1 ? 's' : ''} proposé${proposees > 1 ? 's' : ''} à publier`,
+      aVerser && `${aVerser} versement${aVerser > 1 ? 's' : ''} à faire`
     ].filter(Boolean);
     const aujourdhui = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -210,6 +221,13 @@
         <a class="tuile rouge" href="#/campagnes"><span class="tuile-ico">${I.alerte}</span><b>${aRembourser}</b><span>À rembourser</span></a>
         ${estFinance() ? `<a class="tuile jaune" href="#/demandes?statut=acceptee"><span class="tuile-ico">${I.horloge}</span><b>${acceptees}</b><span>Devis acceptés, à payer</span></a>` : ''}
       </div>
+      ${estSupport() ? `<div class="titre-section"><h2>Vendeurs et groupeurs</h2></div>
+      <div class="tuiles">
+        <a class="tuile ${candidatures ? 'orange' : 'bleu'}" href="#/candidatures"><span class="tuile-ico">${I.utilisateur}</span><b>${candidatures}</b><span>Candidatures à traiter</span></a>
+        <a class="tuile ${identites ? 'orange' : 'bleu'}" href="#/marchands"><span class="tuile-ico">${I.utilisateur}</span><b>${identites}</b><span>Pièces d'identité à vérifier</span></a>
+        <a class="tuile ${proposees ? 'orange' : 'vert'}" href="#/campagnes"><span class="tuile-ico">${I.colis}</span><b>${proposees}</b><span>Groupages proposés à publier</span></a>
+        ${estAdmin() ? `<a class="tuile ${aVerser ? 'orange' : 'vert'}" href="#/versements"><span class="tuile-ico">${I.carte}</span><b>${aVerser}</b><span>Versements à faire</span></a>` : ''}
+      </div>` : ''}
       <div class="titre-section"><h2><span class="ico-titre flamme">${I.flamme}</span>Campagnes actives</h2>
         ${estFinance() ? `<a class="btn btn-petit" href="#/campagne/nouvelle">${I.plus}Nouvelle</a>` : ''}</div>
       ${campagnes.data && campagnes.data.length ? `<div class="liste-campagnes">${campagnes.data.map(carteAdmin).join('')}</div>`
