@@ -149,6 +149,7 @@ window.IP_OFFRES = function (ctx) {
         <textarea id="o-desc" rows="5" placeholder="Caractéristiques, dimensions, garantie, ce qui est inclus…">${esc(o.description || '')}</textarea>
         <div class="rangee">
           <div><label for="o-prix">Prix de vente (F CFA)</label><input id="o-prix" type="number" inputmode="numeric" min="1" required value="${esc(o.prix)}"></div>
+          <div><label for="o-taille">Taille du colis</label><select id="o-taille">${[['petit', 'Petit colis'], ['moyen', 'Moyen'], ['grand', 'Grand']].map(([v, l]) => `<option value="${v}"${(o.taille || 'petit') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
           <div><label for="o-delai">Délai annoncé</label><select id="o-delai">${[24, 48, 72].map((h) => `<option value="${h}"${sel(h, o.delai_heures)}>Sous ${h} h</option>`).join('')}</select></div>
         </div>
         <div class="aide">Prix tout compris, hors livraison à domicile. Le délai doit être tenable avec ce fournisseur.</div>
@@ -289,7 +290,7 @@ window.IP_OFFRES = function (ctx) {
         const ligne = {
           titre: val('o-titre').trim(), accroche: val('o-accroche').trim() || null, description: val('o-desc').trim() || null,
           categorie: val('o-cat').trim() || null, prix, prix_reference: n(val('o-pref')),
-          delai_heures: Number(val('o-delai')), statut, mise_en_avant: document.getElementById('o-avant').checked,
+          delai_heures: Number(val('o-delai')), taille: val('o-taille'), statut, mise_en_avant: document.getElementById('o-avant').checked,
           images, image_url: images[0] || null
         };
         const r = nouvel

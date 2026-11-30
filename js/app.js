@@ -475,6 +475,7 @@
           <div><label for="tp">Type de prix</label><select id="tp">
             <option value="HT" ${c.type_prix !== 'TTC' ? 'selected' : ''}>Hors taxes : douane payée à l'arrivée</option>
             <option value="TTC" ${c.type_prix === 'TTC' ? 'selected' : ''}>Tout compris (TTC) : douane incluse</option></select></div>
+          <div><label for="taille-c">Taille du colis par pièce</label><select id="taille-c">${[['petit', 'Petit colis'], ['moyen', 'Moyen'], ['grand', 'Grand']].map(([v, l]) => `<option value="${v}"${(c.taille || 'petit') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
         </div>
         <div class="rangee">
           <div><label for="quota">Quota (unités)</label><input id="quota" type="number" inputmode="numeric" min="1" required value="${esc(c.quota)}"></div>
@@ -581,7 +582,7 @@
         const val = (x) => document.getElementById(x).value;
         const ligne = {
           titre: val('titre').trim(), description: phrasePrix(val('desc').trim(), val('tp')) || null, image_url, images,
-          prix_unitaire: parseInt(val('prix'), 10), type_prix: val('tp'),
+          prix_unitaire: parseInt(val('prix'), 10), type_prix: val('tp'), taille: val('taille-c'),
           prix_reference: val('pref') ? parseInt(val('pref'), 10) : null,
           quota: parseInt(val('quota'), 10), date_cloture: new Date(val('cloture')).toISOString(), mode_transport: val('mode'),
           variantes: lireVariantes(val('variantes')),

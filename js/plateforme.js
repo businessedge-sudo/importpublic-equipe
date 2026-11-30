@@ -341,7 +341,7 @@ window.IP_PLATEFORME = function (ctx) {
     if (id) return vueEnvoi(id);
     const onglet = params.get('vue') || 'deposer';
     const [{ data: envois }, { data: convois }] = await Promise.all([
-      sb.from('envois').select('id,reference,statut,ville_depart,ville_arrivee,taille,description,total,destinataire_nom,destinataire_tel,cree_le,convoi_id,livraison_domicile,frais_livraison, profils:expediteur_id(nom_complet,telephone)')
+      sb.from('envois').select('id,reference,origine,statut,ville_depart,ville_arrivee,taille,description,total,destinataire_nom,destinataire_tel,cree_le,convoi_id,livraison_domicile,frais_livraison, profils:expediteur_id(nom_complet,telephone)')
         .neq('statut', 'annule').order('cree_le', { ascending: false }).limit(300),
       sb.from('convois').select('*').neq('statut', 'arrive').order('cree_le', { ascending: false })]);
     const E = envois || [];
@@ -351,7 +351,7 @@ window.IP_PLATEFORME = function (ctx) {
     const ligne = (e, avecCase) => `<div class="carte ev-cmd">
       <div class="ev-cmd-tete"><b>${avecCase ? `<input type="checkbox" data-sel="${e.id}" data-trajet="${esc(e.ville_depart + '>' + e.ville_arrivee)}"> ` : ''}<a href="#/envois/${e.id}">${esc(e.reference)}</a> · ${esc(e.ville_depart)} → ${esc(e.ville_arrivee)}</b>
         <span class="badge badge-info">${esc(STATUTS_ENVOI[e.statut])}</span></div>
-      <p class="discret">${esc(e.taille)} · ${esc(e.description)} · ${fcfa(e.total)} · de ${esc((e.profils && e.profils.nom_complet) || '')} pour ${esc(e.destinataire_nom)} (${esc(e.destinataire_tel)})</p></div>`;
+      <p class="discret">${e.origine === 'commande' ? '<b>Commande client</b> · ' : ''}${esc(e.taille)} · ${esc(e.description)} · ${fcfa(e.total)} · de ${esc((e.profils && e.profils.nom_complet) || '')} pour ${esc(e.destinataire_nom)} (${esc(e.destinataire_tel)})</p></div>`;
     const courant = filtres.find((f) => f[0] === onglet) || filtres[0];
     let corps;
     if (onglet === 'convois') {
