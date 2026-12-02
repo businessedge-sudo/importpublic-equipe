@@ -1517,3 +1517,10 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .bandeau-dispo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: #fff7e8; color: inherit; text-decoration: none; }
 .bandeau-dispo b { color: var(--accent, #f15a24); }
 .bandeau-dispo .ico { width: 18px; height: 18px; }
+
+/* Formule Entreprise : équipe, représentants, pays */
+.rangee-cartes { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 800px) { .rangee-cartes { grid-template-columns: 1fr 1fr; } }
+.tableau-defile { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.bq-reps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.bq-inter { border-left: 4px solid var(--accent, #0a7); }

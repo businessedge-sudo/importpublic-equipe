@@ -214,11 +214,11 @@ window.IP_PLATEFORME = function (ctx) {
   // ==================================================================
   // Marchands
   // ==================================================================
-  const LIB_FORMULE = { essai: 'Essai gratuit', starter: 'Starter', pro: 'Pro', premium: 'Premium' };
+  const LIB_FORMULE = { essai: 'Essai gratuit', starter: 'Starter', pro: 'Pro', premium: 'Premium', entreprise: 'Entreprise' };
   async function vueMarchands() {
     if (!estSupport()) return refuse();
     const [{ data, error }, { data: formules }, { data: idts }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre'),
-      sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif').neq('type', 'plateforme')]);
+      sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif,prix_abonnement').neq('type', 'plateforme')]);
     const IDT = Object.fromEntries((idts || []).map((x) => [x.id, x]));
     const LIB_IDT = { non_fournie: ['Pièce non fournie', 'info'], en_attente: ['Pièce à vérifier', 'alerte'], verifiee: ['Vendeur identifié', 'ok'], refusee: ['Pièce refusée', 'ko'] };
     if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
@@ -242,12 +242,14 @@ window.IP_PLATEFORME = function (ctx) {
             <div><label>Commission (% de sa marge)</label><input name="taux" type="number" min="0" max="50" step="0.5" value="${m.taux_commission ?? 10}"></div>
             <div><button class="btn btn-second">Enregistrer</button></div></form>`
           : `<form class="rangee form-abo" data-id="${m.id}" style="align-items:flex-end">
-            <div><label>Abonnement payé : formule</label><select name="formule">${(formules || []).filter((f) => f.prix > 0).map((f) => `<option value="${f.code}"${f.code === (m.formule === 'essai' ? 'starter' : m.formule) ? ' selected' : ''}>${esc(f.nom)} · ${fcfa(f.prix)}</option>`).join('')}</select></div>
+            <div><label>Abonnement payé : formule</label><select name="formule">${(formules || []).filter((f) => f.prix > 0 || f.sur_devis).map((f) => `<option value="${f.code}"${f.code === (m.formule === 'essai' ? 'starter' : m.formule) ? ' selected' : ''}>${esc(f.nom)} · ${f.sur_devis ? 'sur devis' : fcfa(f.prix)}</option>`).join('')}</select></div>
+            <div><label>Prix sur devis (F / mois)</label><input name="devis" type="number" min="0" step="500" value="${IDT[m.id] && IDT[m.id].prix_abonnement ? IDT[m.id].prix_abonnement : ''}" placeholder="Entreprise seulement"></div>
             <div><label>Référence du paiement</label><input name="ref" required></div>
             <div><button class="btn btn-second">Enregistrer le paiement (+1 mois)</button></div></form>`}
         <div class="boutons">
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/boutique/${esc(m.slug)}" target="_blank" rel="noopener">Voir la boutique</a>
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}" target="_blank" rel="noopener">Son espace</a>
+          <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}/equipe" target="_blank" rel="noopener">Équipe, représentants, pays</a>
           <button class="btn btn-second btn-petit" data-badge="${m.id}" data-v="${m.verification}">${m.verification === 'verifie' ? 'Retirer le badge « Vendeur vérifié »' : 'Boutique visitée : donner le badge « Vendeur vérifié »'}</button>
           <button class="btn btn-lien btn-petit" data-statut="${m.id}" data-s="${m.statut}">${m.statut === 'actif' ? 'Suspendre' : 'Réactiver'}</button></div>
       </div>`).join('') || '<div class="carte vide">Aucun vendeur ni groupeur pour l\'instant.</div>'}`;
@@ -259,6 +261,7 @@ window.IP_PLATEFORME = function (ctx) {
     vue.querySelectorAll('.form-abo').forEach((f) => f.addEventListener('submit', (ev) => {
       ev.preventDefault();
       occupe(f.querySelector('button'), async () => {
+        if (f.devis.value) { const r0 = await sb.from('groupeurs').update({ prix_abonnement: Number(f.devis.value) }).eq('id', f.dataset.id); if (r0.error) { toast(msgErreur(r0.error), 'ko'); return; } }
         const { data: t, error: e } = await sb.rpc('regler_marchand', { p_marchand: f.dataset.id, p_sens: 'abonnement', p_operateur: 'tmoney', p_reference: f.ref.value, p_numero: null, p_formule: f.formule.value });
         if (e) { toast(msgErreur(e), 'ko'); return; }
         toast(`Abonnement de ${fcfa(t)} enregistré : un mois de plus, le vendeur est prévenu`); ctx.router();
