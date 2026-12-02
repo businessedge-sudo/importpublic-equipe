@@ -1514,3 +1514,6 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .badge-verifie { background: #16a34a; color: #fff; font-weight: 700; }
 .badge-identifie { background: #e0ecff; color: #1d4ed8; }
 .badge-nouveau { background: #f1f1f1; color: #555; }
+.bandeau-dispo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: #fff7e8; color: inherit; text-decoration: none; }
+.bandeau-dispo b { color: var(--accent, #f15a24); }
+.bandeau-dispo .ico { width: 18px; height: 18px; }
