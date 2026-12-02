@@ -214,17 +214,39 @@ window.IP_PLATEFORME = function (ctx) {
   // ==================================================================
   // Marchands
   // ==================================================================
+  const DUREES = [[1, '1 mois'], [3, '3 mois'], [6, '6 mois'], [12, '12 mois']];
+  const ROLES = { proprietaire: 'Propriétaire', gestionnaire: 'Gestionnaire / secrétaire', representant: 'Représentant' };
+  const PAYS = { TG: 'Togo', BJ: 'Bénin', CI: 'Côte d\'Ivoire', GH: 'Ghana', BF: 'Burkina Faso', NE: 'Niger', ML: 'Mali', SN: 'Sénégal', NG: 'Nigeria', GN: 'Guinée', CM: 'Cameroun', GA: 'Gabon' };
+  const nomPays = (c) => PAYS[(c || '').toUpperCase()] || c || '';
+  const texteInvitation = (nom, email) => `Bonjour, votre espace « ${nom} » est prêt sur Import Public. `
+    + `Connectez-vous, ou créez votre compte, avec l'adresse e-mail ${email} ici : ${cfg.urlSite}/#/compte?inscription=1 `
+    + `Votre espace apparaîtra ensuite dans « Mon compte ».`;
   const LIB_FORMULE = { essai: 'Essai gratuit', starter: 'Starter', pro: 'Pro', premium: 'Premium', entreprise: 'Entreprise' };
+  const LIB_DUREE = Object.fromEntries(DUREES);
   async function vueMarchands() {
     if (!estSupport()) return refuse();
     const [{ data, error }, { data: formules }, { data: idts }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre'),
-      sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif,prix_abonnement').neq('type', 'plateforme')]);
+      sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif,prix_abonnement,duree_abonnement_mois,frais_installation,installation_payee_le').neq('type', 'plateforme')]);
     const IDT = Object.fromEntries((idts || []).map((x) => [x.id, x]));
     const LIB_IDT = { non_fournie: ['Pièce non fournie', 'info'], en_attente: ['Pièce à vérifier', 'alerte'], verifiee: ['Vendeur identifié', 'ok'], refusee: ['Pièce refusée', 'ko'] };
     if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
     const aujourd = new Date().toISOString().slice(0, 10);
     vue.innerHTML = `<p><a href="#/reglages">← Réglages</a></p><h1>Marchands</h1>
       <p class="discret">Groupeurs : commission en % de leur marge, retenue avant versement. Vendeurs : abonnement mensuel, sans commission. Les versements se font dans <a href="#/versements">Versements</a>.</p>
+      <details class="carte"><summary><b>+ Créer une boutique et l'attribuer à un e-mail</b></summary>
+        <form id="form-creer-bq" style="margin-top:10px">
+          <p class="discret">Si la personne n'a pas encore de compte, la boutique l'attend : elle lui est attribuée dès qu'elle crée son compte avec cet e-mail.</p>
+          <div class="rangee"><div><label>Nom de la boutique</label><input name="nom" required></div>
+            <div><label>Type</label><select name="type"><option value="vendeur">Vendeur (boutique)</option><option value="groupeur">Groupeur</option></select></div></div>
+          <div class="rangee"><div><label>E-mail du propriétaire</label><input name="email" type="email" required></div>
+            <div><label>WhatsApp de la boutique</label><input name="wa" type="tel"></div></div>
+          <div class="rangee"><div><label>Ville</label><input name="ville" value="Lomé"></div>
+            <div><label>Formule</label><select name="formule">${(formules || []).map((f) => `<option value="${f.code}">${esc(f.nom)}${f.sur_devis ? '' : ' · ' + fcfa(f.prix)}</option>`).join('')}</select></div></div>
+          <div class="rangee bq-devis" hidden><div><label>Prix sur devis (F)</label><input name="prix" type="number" min="0" step="500"></div>
+            <div><label>Payé tous les</label><select name="duree">${DUREES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+            <div><label>Frais d'installation (F, une fois)</label><input name="install" type="number" min="0" step="1000"></div></div>
+          <button class="btn" style="margin-top:12px">Créer la boutique</button>
+        </form><div id="bq-cree"></div></details>
       ${(data || []).map((m) => `<div class="carte ev-cmd">
         <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span>${m.verification === 'verifie' ? '<span class="badge badge-ok">✓ Vendeur vérifié</span>' : ''}
           ${m.statut === 'suspendu' ? '<span class="badge badge-ko">Suspendu</span>' : ''}${m.type === 'vendeur' && !m.a_jour ? '<span class="badge badge-ko">Abonnement expiré</span>' : ''}
@@ -243,15 +265,20 @@ window.IP_PLATEFORME = function (ctx) {
             <div><button class="btn btn-second">Enregistrer</button></div></form>`
           : `<form class="rangee form-abo" data-id="${m.id}" style="align-items:flex-end">
             <div><label>Abonnement payé : formule</label><select name="formule">${(formules || []).filter((f) => f.prix > 0 || f.sur_devis).map((f) => `<option value="${f.code}"${f.code === (m.formule === 'essai' ? 'starter' : m.formule) ? ' selected' : ''}>${esc(f.nom)} · ${f.sur_devis ? 'sur devis' : fcfa(f.prix)}</option>`).join('')}</select></div>
-            <div><label>Prix sur devis (F / mois)</label><input name="devis" type="number" min="0" step="500" value="${IDT[m.id] && IDT[m.id].prix_abonnement ? IDT[m.id].prix_abonnement : ''}" placeholder="Entreprise seulement"></div>
+            ${m.formule === 'entreprise' ? `<div><label>Prix sur devis (F)</label><input name="devis" type="number" min="0" step="500" value="${IDT[m.id] && IDT[m.id].prix_abonnement ? IDT[m.id].prix_abonnement : ''}"></div>
+              <div><label>Payé tous les</label><select name="duree">${DUREES.map(([v, l]) => `<option value="${v}"${IDT[m.id] && IDT[m.id].duree_abonnement_mois === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
             <div><label>Référence du paiement</label><input name="ref" required></div>
-            <div><button class="btn btn-second">Enregistrer le paiement (+1 mois)</button></div></form>`}
+            <div><button class="btn btn-second">Enregistrer le paiement${m.formule === 'entreprise' ? '' : ' (+1 mois)'}</button></div></form>
+          ${m.formule === 'entreprise' ? `<p class="discret">Entreprise : ${IDT[m.id] && IDT[m.id].prix_abonnement ? fcfa(IDT[m.id].prix_abonnement) + ' tous les ' + esc(LIB_DUREE[IDT[m.id].duree_abonnement_mois] || '1 mois') : 'prix sur devis à fixer'}
+            ${IDT[m.id] && IDT[m.id].frais_installation ? ` · installation ${fcfa(IDT[m.id].frais_installation)} ${IDT[m.id].installation_payee_le ? '<span class="badge badge-ok">réglée</span>' : `<button class="btn btn-lien btn-petit" data-install="${m.id}">Installation payée</button>`}` : ''}</p>` : ''}`}
         <div class="boutons">
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/boutique/${esc(m.slug)}" target="_blank" rel="noopener">Voir la boutique</a>
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}" target="_blank" rel="noopener">Son espace</a>
-          <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}/equipe" target="_blank" rel="noopener">Équipe, représentants, pays</a>
+          <button class="btn btn-second btn-petit" data-equipe="${m.id}" data-nom="${esc(m.nom)}">Membres et accès</button>
+          <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}/equipe" target="_blank" rel="noopener">Ventes par représentant et pays</a>
           <button class="btn btn-second btn-petit" data-badge="${m.id}" data-v="${m.verification}">${m.verification === 'verifie' ? 'Retirer le badge « Vendeur vérifié »' : 'Boutique visitée : donner le badge « Vendeur vérifié »'}</button>
           <button class="btn btn-lien btn-petit" data-statut="${m.id}" data-s="${m.statut}">${m.statut === 'actif' ? 'Suspendre' : 'Réactiver'}</button></div>
+        <div class="carte-interne" data-zone-equipe="${m.id}" hidden></div>
       </div>`).join('') || '<div class="carte vide">Aucun vendeur ni groupeur pour l\'instant.</div>'}`;
     const maj = (id, champs, msg) => sb.from('groupeurs').update(champs).eq('id', id).then(({ error: e }) => { if (e) toast(msgErreur(e), 'ko'); else { toast(msg); ctx.router(); } });
     vue.querySelectorAll('.form-marchand').forEach((f) => f.addEventListener('submit', (ev) => {
@@ -261,7 +288,7 @@ window.IP_PLATEFORME = function (ctx) {
     vue.querySelectorAll('.form-abo').forEach((f) => f.addEventListener('submit', (ev) => {
       ev.preventDefault();
       occupe(f.querySelector('button'), async () => {
-        if (f.devis.value) { const r0 = await sb.from('groupeurs').update({ prix_abonnement: Number(f.devis.value) }).eq('id', f.dataset.id); if (r0.error) { toast(msgErreur(r0.error), 'ko'); return; } }
+        if (f.devis) { const r0 = await sb.from('groupeurs').update({ prix_abonnement: Number(f.devis.value) || null, duree_abonnement_mois: Number(f.duree.value) }).eq('id', f.dataset.id); if (r0.error) { toast(msgErreur(r0.error), 'ko'); return; } }
         const { data: t, error: e } = await sb.rpc('regler_marchand', { p_marchand: f.dataset.id, p_sens: 'abonnement', p_operateur: 'tmoney', p_reference: f.ref.value, p_numero: null, p_formule: f.formule.value });
         if (e) { toast(msgErreur(e), 'ko'); return; }
         toast(`Abonnement de ${fcfa(t)} enregistré : un mois de plus, le vendeur est prévenu`); ctx.router();
@@ -293,7 +320,90 @@ window.IP_PLATEFORME = function (ctx) {
       if (b.dataset.s === 'actif' && !confirm('Suspendre ce marchand ? Sa boutique et son espace seront fermés.')) return;
       occupe(b, () => maj(b.dataset.statut, { statut: b.dataset.s === 'actif' ? 'suspendu' : 'actif' }, b.dataset.s === 'actif' ? 'Marchand suspendu' : 'Marchand réactivé'));
     }));
+    // Création d'une boutique
+    const fc = document.getElementById('form-creer-bq');
+    const majDevis = () => { const sd = (formules || []).find((x) => x.code === fc.formule.value); fc.querySelector('.bq-devis').hidden = !(sd && sd.sur_devis) || fc.type.value !== 'vendeur'; };
+    fc.formule.addEventListener('change', majDevis); fc.type.addEventListener('change', majDevis); majDevis();
+    fc.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      occupe(fc.querySelector('button'), async () => {
+        const nom = fc.nom.value.trim(); const email = fc.email.value.trim().toLowerCase();
+        const { data: r, error: e } = await sb.rpc('creer_boutique', { p_nom: nom, p_type: fc.type.value, p_email: email, p_ville: fc.ville.value.trim() || null,
+          p_whatsapp: fc.wa.value.trim() || null, p_formule: fc.type.value === 'vendeur' ? fc.formule.value : null,
+          p_prix: Number(fc.prix.value) || null, p_duree: Number(fc.duree.value) || 1, p_installation: Number(fc.install.value) || null });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        const txt = texteInvitation(nom, email);
+        document.getElementById('bq-cree').innerHTML = `<div class="alerte alerte-info" style="margin-top:10px"><b>Boutique créée.</b>
+          ${r.invitation ? 'Cette personne n\'a pas encore de compte : la boutique lui sera attribuée dès qu\'elle s\'inscrit avec ' + esc(email) + '.' : 'Elle est déjà attribuée au compte ' + esc(email) + ', qui a reçu un message.'}
+          <p style="margin-top:8px">Message à lui envoyer :</p><textarea rows="3" readonly>${esc(txt)}</textarea>
+          <div class="boutons"><button type="button" class="btn btn-second btn-petit" id="bq-copier">Copier</button>
+            ${fc.wa.value.trim() ? `<a class="btn btn-ok btn-petit" target="_blank" rel="noopener" href="${esc(waLien(fc.wa.value.trim(), txt))}">Envoyer sur WhatsApp</a>` : ''}</div></div>`;
+        document.getElementById('bq-copier').addEventListener('click', async () => { try { await navigator.clipboard.writeText(txt); toast('Message copié'); } catch { prompt('Copiez :', txt); } });
+        toast('Boutique créée');
+      });
+    });
+    // Frais d'installation reçus
+    vue.querySelectorAll('[data-install]').forEach((b) => b.addEventListener('click', () => {
+      const ref = prompt('Référence du paiement des frais d\'installation :');
+      if (ref === null) return;
+      occupe(b, async () => {
+        const { data: t, error: e } = await sb.rpc('regler_marchand', { p_marchand: b.dataset.install, p_sens: 'installation', p_operateur: 'tmoney', p_reference: ref, p_numero: null, p_formule: null });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        toast(`Installation de ${fcfa(t)} enregistrée`); ctx.router();
+      });
+    }));
+    // Membres et accès
+    vue.querySelectorAll('[data-equipe]').forEach((b) => b.addEventListener('click', () => {
+      const z = vue.querySelector(`[data-zone-equipe="${b.dataset.equipe}"]`);
+      if (!z.hidden) { z.hidden = true; return; }
+      z.hidden = false; afficherEquipe(z, b.dataset.equipe, b.dataset.nom);
+    }));
     void aujourd;
+  }
+
+  async function afficherEquipe(z, id, nomBq) {
+    z.innerHTML = '<p class="discret">Chargement…</p>';
+    const { data: mb, error } = await sb.rpc('membres_boutique', { p_marchand: id });
+    if (error) { z.innerHTML = `<p>${esc(msgErreur(error))}</p>`; return; }
+    const recharger = () => afficherEquipe(z, id, nomBq);
+    z.innerHTML = `<h3>Membres et accès</h3>
+      <p class="discret">Composez l'équipe librement : le chef seul, le chef et sa secrétaire, le chef et ses représentants… Le propriétaire d'une boutique Entreprise peut ensuite ajouter lui-même ses membres.</p>
+      <div class="tableau-defile"><table class="tableau"><tbody>
+        ${mb.membres.map((x) => `<tr><td>${esc(x.nom || '')}<br><small class="discret">${esc(x.email || '')}</small></td><td>${esc(ROLES[x.role])}</td>
+          <td>${esc(nomPays(x.pays))}${x.zone ? ' · ' + esc(x.zone) : ''}</td>
+          <td><button class="btn btn-lien btn-petit" data-retirer-m="${x.user_id}">Retirer</button></td></tr>`).join('')}
+        ${mb.invitations.map((i) => `<tr><td>${esc(i.email)}<br><small class="discret">en attente de son inscription</small></td><td>${esc(ROLES[i.role])}</td>
+          <td>${esc(nomPays(i.pays))}${i.zone ? ' · ' + esc(i.zone) : ''}</td>
+          <td><button class="btn btn-second btn-petit" data-msg-inv="${esc(i.email)}">Message</button> <button class="btn btn-lien btn-petit" data-annuler-inv="${i.id}">Annuler</button></td></tr>`).join('')}
+        ${!mb.membres.length && !mb.invitations.length ? '<tr><td class="discret">Aucun membre.</td></tr>' : ''}
+      </tbody></table></div>
+      <form class="form-membre-dir" style="margin-top:10px">
+        <div class="rangee"><div><label>E-mail</label><input name="email" type="email" required></div>
+          <div><label>Rôle</label><select name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <div><label>Pays</label><select name="pays"><option value="">-</option>${Object.entries(PAYS).map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></div></div>
+        <div class="rangee"><div><label>Ville ou zone</label><input name="zone"></div><div><label>WhatsApp professionnel</label><input name="wa" type="tel"></div></div>
+        <button class="btn btn-second btn-petit" style="margin-top:8px">Ajouter / modifier</button></form>`;
+    z.querySelector('.form-membre-dir').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = ev.target;
+      occupe(f.querySelector('button'), async () => {
+        const { data: r, error: e } = await sb.rpc('gerer_membre', { p_marchand: id, p_email: f.email.value.trim(), p_role: f.role.value, p_pays: f.pays.value || null,
+          p_zone: f.zone.value.trim() || null, p_whatsapp: f.wa.value.trim() || null, p_contact_public: true });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        toast(r.invitation ? 'Invitation enregistrée : envoyez-lui le message' : 'Membre ajouté, il est prévenu'); recharger();
+      });
+    });
+    z.querySelectorAll('[data-msg-inv]').forEach((b) => b.addEventListener('click', async () => {
+      const txt = texteInvitation(nomBq, b.dataset.msgInv);
+      try { await navigator.clipboard.writeText(txt); toast('Message d\'invitation copié'); } catch { prompt('Copiez :', txt); }
+    }));
+    z.querySelectorAll('[data-annuler-inv]').forEach((b) => b.addEventListener('click', () => occupe(b, async () => {
+      const { error: e } = await sb.rpc('annuler_invitation', { p_id: b.dataset.annulerInv }); if (e) toast(msgErreur(e), 'ko'); else recharger();
+    })));
+    z.querySelectorAll('[data-retirer-m]').forEach((b) => b.addEventListener('click', () => {
+      if (!confirm('Retirer ce membre ?')) return;
+      occupe(b, async () => { const { error: e } = await sb.rpc('retirer_membre', { p_marchand: id, p_user: b.dataset.retirerM }); if (e) toast(msgErreur(e), 'ko'); else recharger(); });
+    }));
   }
 
   // ==================================================================
