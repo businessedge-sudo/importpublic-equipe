@@ -2077,7 +2077,7 @@
   }
 
   async function reseauAmbassadeurs() {
-    const { data, error } = await sb.rpc('liste_ambassadeurs');
+    const [{ data, error }, { data: invits }] = await Promise.all([sb.rpc('liste_ambassadeurs'), sb.rpc('liste_invitations_ac')]);
     if (error) throw error;
     const tot = (k) => data.reduce((s, a) => s + Number(a[k] || 0), 0);
     return {
@@ -2090,6 +2090,15 @@
         <div class="tuile rouge"><span class="tuile-ico">${window.ICO.carte}</span><b>${fcfa(tot('validees'))}</b><span>À payer</span></div>
         <div class="tuile violet"><span class="tuile-ico">${window.ICO.coche}</span><b>${fcfa(tot('payees'))}</b><span>Déjà payé</span></div>
       </div>
+      <form class="carte" id="form-invit-ac"><h2>Inviter un ambassadeur</h2>
+        <p class="discret">Le recrutement se fait sur invitation : seules les personnes invitées voient le parcours ambassadeur sur le site. Si elles ont déjà un compte, elles reçoivent un message ; sinon, elles doivent s'inscrire avec cet e-mail.</p>
+        <div class="rangee" style="align-items:flex-end"><div><label>E-mail</label><input name="email" type="email" required></div>
+          <div><button class="btn">Inviter</button></div></div>
+        ${(invits || []).filter((i) => !i.ambassadeur).length ? `<div class="grille-lignes" style="margin-top:10px">${(invits || []).filter((i) => !i.ambassadeur).map((i) => `<div class="ligne">
+          <div style="flex:1;min-width:0"><div class="ligne-titre">${esc(i.email)}</div><small>Invité le ${date(i.cree_le)} · ${i.compte ? 'compte créé, formation en cours' : 'pas encore de compte'}</small></div>
+          <div class="actions-ligne"><button type="button" class="btn btn-second btn-petit" data-msg-ac="${esc(i.email)}">Message</button>
+            <button type="button" class="btn btn-lien btn-petit" data-retirer-ac="${esc(i.email)}">Retirer</button></div></div>`).join('')}</div>` : ''}
+      </form>
       <div class="carte grille-lignes">${data.length ? data.map((a) => `
         <div class="ligne">
           <div style="flex:1;min-width:0"><div class="ligne-titre">${esc(a.nom || a.email)} <small class="discret">${esc(a.code)}</small></div>
@@ -2100,8 +2109,28 @@
             ${Number(a.validees) > 0 ? `<button class="btn btn-ok btn-petit" data-payer="${a.id}" data-montant="${a.validees}">Payer</button>` : ''}
             ${estAdmin() ? (a.statut === 'actif' ? `<button class="btn btn-ko btn-petit" data-suspendre="${a.id}">Suspendre</button>`
               : `<button class="btn btn-second btn-petit" data-reactiver="${a.id}">Réactiver</button>`) : ''}</div>
-        </div>`).join('') : '<p class="discret">Aucun ambassadeur pour le moment. Les clients deviennent ambassadeurs depuis leur compte sur le site.</p>'}</div>`,
+        </div>`).join('') : '<p class="discret">Aucun ambassadeur pour le moment. Invitez-les ci-dessus : ils deviennent ambassadeurs depuis leur compte sur le site.</p>'}</div>`,
       brancher() {
+        const fi = document.getElementById('form-invit-ac');
+        const texteAC = (email) => `Bonjour, vous êtes invité(e) à devenir Ambassadeur Commercial d'Import Public. Connectez-vous, ou créez votre compte, avec l'adresse e-mail ${email} ici : ${cfg.urlSite}/#/compte?inscription=1 puis ouvrez « Devenir Ambassadeur Commercial » dans Mon compte.`;
+        fi.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          occupe(fi.querySelector('button'), async () => {
+            const email = fi.email.value.trim().toLowerCase();
+            const { data: r, error } = await sb.rpc('inviter_ac', { p_email: email });
+            if (error) { toast(msgErreur(error), 'ko'); return; }
+            try { await navigator.clipboard.writeText(texteAC(email)); } catch { /* copie impossible */ }
+            toast(r.compte ? 'Invité : il a reçu un message (texte d\'invitation copié)' : 'Invité : texte d\'invitation copié, envoyez-le lui'); router();
+          });
+        });
+        vue.querySelectorAll('[data-msg-ac]').forEach((b) => b.addEventListener('click', async () => {
+          const t = texteAC(b.dataset.msgAc);
+          try { await navigator.clipboard.writeText(t); toast('Message copié'); } catch { prompt('Copiez :', t); }
+        }));
+        vue.querySelectorAll('[data-retirer-ac]').forEach((b) => b.addEventListener('click', () => occupe(b, async () => {
+          const { error } = await sb.from('invitations_ac').delete().eq('email', b.dataset.retirerAc);
+          if (error) toast(msgErreur(error), 'ko'); else router();
+        })));
         vue.querySelectorAll('[data-payer]').forEach((b) => b.addEventListener('click', () => {
           const zone = document.getElementById('payer-' + b.dataset.payer);
           zone.innerHTML = `<form class="rangee" style="margin-top:8px">

@@ -228,6 +228,8 @@ window.IP_PLATEFORME = function (ctx) {
     const [{ data, error }, { data: formules }, { data: idts }] = await Promise.all([sb.rpc('stats_marchands'), sb.from('formules_boutique').select('*').order('ordre'),
       sb.from('groupeurs').select('id,identite_statut,identite_piece_type,identite_recto,identite_verso,identite_selfie,identite_motif,prix_abonnement,duree_abonnement_mois,frais_installation,installation_payee_le').neq('type', 'plateforme')]);
     const IDT = Object.fromEntries((idts || []).map((x) => [x.id, x]));
+    const { data: ambs } = await sb.from('groupeurs').select('id,ambassadeurs(code)').not('ambassadeur_id', 'is', null);
+    const AMB = Object.fromEntries((ambs || []).map((x) => [x.id, x.ambassadeurs && x.ambassadeurs.code]));
     const LIB_IDT = { non_fournie: ['Pièce non fournie', 'info'], en_attente: ['Pièce à vérifier', 'alerte'], verifiee: ['Vendeur identifié', 'ok'], refusee: ['Pièce refusée', 'ko'] };
     if (error) { vue.innerHTML = `<div class="carte vide">${esc(msgErreur(error))}</div>`; return; }
     const aujourd = new Date().toISOString().slice(0, 10);
@@ -245,6 +247,7 @@ window.IP_PLATEFORME = function (ctx) {
           <div class="rangee bq-devis" hidden><div><label>Prix sur devis (F)</label><input name="prix" type="number" min="0" step="500"></div>
             <div><label>Payé tous les</label><select name="duree">${DUREES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
             <div><label>Frais d'installation (F, une fois)</label><input name="install" type="number" min="0" step="1000"></div></div>
+          <div class="rangee"><div><label>Code de l'ambassadeur qui l'a apportée (facultatif)</label><input name="ac" placeholder="Ex. : K7P2QX"></div></div>
           <button class="btn" style="margin-top:12px">Créer la boutique</button>
         </form><div id="bq-cree"></div></details>
       ${(data || []).map((m) => `<div class="carte ev-cmd">
@@ -275,6 +278,7 @@ window.IP_PLATEFORME = function (ctx) {
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/boutique/${esc(m.slug)}" target="_blank" rel="noopener">Voir la boutique</a>
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}" target="_blank" rel="noopener">Son espace</a>
           <button class="btn btn-second btn-petit" data-equipe="${m.id}" data-nom="${esc(m.nom)}">Membres et accès</button>
+          <button class="btn btn-second btn-petit" data-ac-bq="${m.id}">Ambassadeur${AMB[m.id] ? ' : ' + esc(AMB[m.id]) : ''}</button>
           <a class="btn btn-second btn-petit" href="${esc(cfg.urlSite)}/#/espace-vendeur/${m.id}/equipe" target="_blank" rel="noopener">Ventes par représentant et pays</a>
           <button class="btn btn-second btn-petit" data-badge="${m.id}" data-v="${m.verification}">${m.verification === 'verifie' ? 'Retirer le badge « Vendeur vérifié »' : 'Boutique visitée : donner le badge « Vendeur vérifié »'}</button>
           <button class="btn btn-lien btn-petit" data-statut="${m.id}" data-s="${m.statut}">${m.statut === 'actif' ? 'Suspendre' : 'Réactiver'}</button></div>
@@ -332,6 +336,7 @@ window.IP_PLATEFORME = function (ctx) {
           p_whatsapp: fc.wa.value.trim() || null, p_formule: fc.type.value === 'vendeur' ? fc.formule.value : null,
           p_prix: Number(fc.prix.value) || null, p_duree: Number(fc.duree.value) || 1, p_installation: Number(fc.install.value) || null });
         if (e) { toast(msgErreur(e), 'ko'); return; }
+        if (fc.ac.value.trim()) { const ra = await sb.rpc('definir_ambassadeur_boutique', { p_marchand: r.id, p_code: fc.ac.value.trim() }); if (ra.error) toast('Boutique créée, mais ' + msgErreur(ra.error), 'ko'); }
         const txt = texteInvitation(nom, email);
         document.getElementById('bq-cree').innerHTML = `<div class="alerte alerte-info" style="margin-top:10px"><b>Boutique créée.</b>
           ${r.invitation ? 'Cette personne n\'a pas encore de compte : la boutique lui sera attribuée dès qu\'elle s\'inscrit avec ' + esc(email) + '.' : 'Elle est déjà attribuée au compte ' + esc(email) + ', qui a reçu un message.'}
@@ -342,6 +347,16 @@ window.IP_PLATEFORME = function (ctx) {
         toast('Boutique créée');
       });
     });
+    // Ambassadeur qui a apporté la boutique (prime)
+    vue.querySelectorAll('[data-ac-bq]').forEach((b) => b.addEventListener('click', () => {
+      const code = prompt('Code de l\'ambassadeur qui a apporté cette boutique (vide pour retirer). Sinon, c\'est le parrain du propriétaire qui touche la prime.', AMB[b.dataset.acBq] || '');
+      if (code === null) return;
+      occupe(b, async () => {
+        const { data: n, error: e } = await sb.rpc('definir_ambassadeur_boutique', { p_marchand: b.dataset.acBq, p_code: code });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        toast(n ? 'Rattachée à ' + n : 'Ambassadeur retiré'); ctx.router();
+      });
+    }));
     // Frais d'installation reçus
     vue.querySelectorAll('[data-install]').forEach((b) => b.addEventListener('click', () => {
       const ref = prompt('Référence du paiement des frais d\'installation :');
