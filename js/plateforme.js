@@ -417,7 +417,7 @@ window.IP_PLATEFORME = function (ctx) {
       const role = z.querySelector('.inv-role').value;
       const { data: tok, error: e } = await sb.rpc('creer_lien_invitation', { p_marchand: id, p_role: role, p_pays: z.querySelector('.inv-pays').value || null, p_zone: null });
       if (e) { toast(msgErreur(e), 'ko'); return; }
-      const txt = `Bonjour, votre espace « ${nomBq} » est prêt sur Import Public (${ROLES[role].toLowerCase()}). Ouvrez ce lien, créez votre compte avec l'e-mail de votre choix (ou connectez-vous) et acceptez l'invitation : ${cfg.urlSite}/#/invitation/${tok}`;
+      const txt = `Bonjour, votre espace « ${nomBq} » est prêt sur Import Public (${ROLES[role].toLowerCase()}). Ouvrez ce lien, créez votre compte avec l'e-mail de votre choix (ou connectez-vous) et acceptez l'invitation : ${cfg.urlSite}/?invitation=1#/invitation/${tok}`;
       z.querySelector('.inv-resultat').innerHTML = `<textarea rows="3" readonly style="margin-top:8px">${esc(txt)}</textarea>
         <div class="boutons"><a class="btn btn-ok btn-petit" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Envoyer sur WhatsApp</a>
         <button type="button" class="btn btn-second btn-petit inv-copier">Copier</button></div><p class="aide">Lien à usage unique, valable 14 jours.</p>`;
