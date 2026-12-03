@@ -1498,7 +1498,7 @@
   // Approuver un paiement reçu : déclaré par le client ou reçu ailleurs (Monniz, WhatsApp, espèces).
   // Le paiement passe « confirmé » : commande ou demande payée, reçu envoyé au client, suite du circuit.
   function dialogueApprobation({ commandeId, demandeId, montant, nom, declare, apres }) {
-    const ops = [['tmoney', 'T-Money'], ['flooz', 'Flooz'], ['monniz', 'Monniz (lien de paiement)'], ['especes', 'Espèces'], ['virement', 'Virement']];
+    const ops = [['tmoney', 'T-Money'], ['flooz', 'Flooz'], ['monniz', 'Monniz (lien de paiement)'], ['virement', 'Virement']];
     const dlg = document.createElement('dialog');
     dlg.className = 'dialogue';
     dlg.innerHTML = `<form method="dialog" id="form-approbation">
