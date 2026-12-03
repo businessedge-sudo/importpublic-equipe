@@ -215,7 +215,7 @@ window.IP_PLATEFORME = function (ctx) {
   // Marchands
   // ==================================================================
   const DUREES = [[1, '1 mois'], [3, '3 mois'], [6, '6 mois'], [12, '12 mois']];
-  const ROLES = { proprietaire: 'Propriétaire', gestionnaire: 'Gestionnaire / secrétaire', representant: 'Représentant' };
+  const ROLES = { proprietaire: 'Propriétaire / associé', gestionnaire: 'Secrétaire / gestionnaire', representant: 'Représentant' };
   const PAYS = { TG: 'Togo', BJ: 'Bénin', CI: 'Côte d\'Ivoire', GH: 'Ghana', BF: 'Burkina Faso', NE: 'Niger', ML: 'Mali', SN: 'Sénégal', NG: 'Nigeria', GN: 'Guinée', CM: 'Cameroun', GA: 'Gabon' };
   const nomPays = (c) => PAYS[(c || '').toUpperCase()] || c || '';
   const texteInvitation = (nom, email) => `Bonjour, votre espace « ${nom} » est prêt sur Import Public. `
@@ -387,12 +387,17 @@ window.IP_PLATEFORME = function (ctx) {
         ${mb.membres.map((x) => `<tr><td>${esc(x.nom || '')}<br><small class="discret">${esc(x.email || '')}</small></td><td>${esc(ROLES[x.role])}</td>
           <td>${esc(nomPays(x.pays))}${x.zone ? ' · ' + esc(x.zone) : ''}</td>
           <td><button class="btn btn-lien btn-petit" data-retirer-m="${x.user_id}">Retirer</button></td></tr>`).join('')}
-        ${mb.invitations.map((i) => `<tr><td>${esc(i.email)}<br><small class="discret">en attente de son inscription</small></td><td>${esc(ROLES[i.role])}</td>
+        ${mb.invitations.map((i) => `<tr><td>${i.email ? esc(i.email) : 'Lien d\'invitation'}<br><small class="discret">${i.email ? 'en attente de son inscription' : 'valable jusqu\'au ' + esc(date(i.expire_le))}</small></td><td>${esc(ROLES[i.role])}</td>
           <td>${esc(nomPays(i.pays))}${i.zone ? ' · ' + esc(i.zone) : ''}</td>
-          <td><button class="btn btn-second btn-petit" data-msg-inv="${esc(i.email)}">Message</button> <button class="btn btn-lien btn-petit" data-annuler-inv="${i.id}">Annuler</button></td></tr>`).join('')}
+          <td>${i.email ? `<button class="btn btn-second btn-petit" data-msg-inv="${esc(i.email)}">Message</button> ` : ''}<button class="btn btn-lien btn-petit" data-annuler-inv="${i.id}">Annuler</button></td></tr>`).join('')}
         ${!mb.membres.length && !mb.invitations.length ? '<tr><td class="discret">Aucun membre.</td></tr>' : ''}
       </tbody></table></div>
-      <form class="form-membre-dir" style="margin-top:10px">
+      <div class="carte-interne" style="margin-top:10px"><b>Inviter par lien (sans connaître son e-mail)</b>
+        <div class="rangee" style="align-items:flex-end"><div><label>Rôle</label><select class="inv-role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <div><label>Pays (représentant)</label><select class="inv-pays"><option value="">-</option>${Object.entries(PAYS).map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></div>
+          <div><button type="button" class="btn btn-ok btn-petit inv-creer">Créer le lien</button></div></div><div class="inv-resultat"></div></div>
+      <p class="discret" style="margin-top:10px">Ou par e-mail :</p>
+      <form class="form-membre-dir" style="margin-top:4px">
         <div class="rangee"><div><label>E-mail</label><input name="email" type="email" required></div>
           <div><label>Rôle</label><select name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
           <div><label>Pays</label><select name="pays"><option value="">-</option>${Object.entries(PAYS).map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select></div></div>
@@ -408,6 +413,16 @@ window.IP_PLATEFORME = function (ctx) {
         toast(r.invitation ? 'Invitation enregistrée : envoyez-lui le message' : 'Membre ajouté, il est prévenu'); recharger();
       });
     });
+    z.querySelector('.inv-creer').addEventListener('click', (ev) => occupe(ev.currentTarget, async () => {
+      const role = z.querySelector('.inv-role').value;
+      const { data: tok, error: e } = await sb.rpc('creer_lien_invitation', { p_marchand: id, p_role: role, p_pays: z.querySelector('.inv-pays').value || null, p_zone: null });
+      if (e) { toast(msgErreur(e), 'ko'); return; }
+      const txt = `Bonjour, votre espace « ${nomBq} » est prêt sur Import Public (${ROLES[role].toLowerCase()}). Ouvrez ce lien, créez votre compte avec l'e-mail de votre choix (ou connectez-vous) et acceptez l'invitation : ${cfg.urlSite}/#/invitation/${tok}`;
+      z.querySelector('.inv-resultat').innerHTML = `<textarea rows="3" readonly style="margin-top:8px">${esc(txt)}</textarea>
+        <div class="boutons"><a class="btn btn-ok btn-petit" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}">Envoyer sur WhatsApp</a>
+        <button type="button" class="btn btn-second btn-petit inv-copier">Copier</button></div><p class="aide">Lien à usage unique, valable 14 jours.</p>`;
+      z.querySelector('.inv-copier').addEventListener('click', async () => { try { await navigator.clipboard.writeText(txt); toast('Message copié'); } catch { prompt('Copiez :', txt); } });
+    }));
     z.querySelectorAll('[data-msg-inv]').forEach((b) => b.addEventListener('click', async () => {
       const txt = texteInvitation(nomBq, b.dataset.msgInv);
       try { await navigator.clipboard.writeText(txt); toast('Message d\'invitation copié'); } catch { prompt('Copiez :', txt); }

@@ -1525,3 +1525,17 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .bq-reps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .bq-inter { border-left: 4px solid var(--accent, #0a7); }
 .choix-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; margin: 4px 0 8px; }
+/* Publication rapide, guide de démarrage, invitations */
+.pub-rapide { display: flex; gap: 6px; margin: 6px 0; }
+.pub-rapide input { flex: 1; min-width: 0; }
+.guide-demarrage ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.guide-demarrage li { display: flex; gap: 10px; align-items: flex-start; }
+.guide-demarrage li.fait { opacity: .6; }
+.guide-puce { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ligne, #ccc); display: grid; place-items: center; font-weight: 700; }
+.guide-demarrage li.fait .guide-puce { background: var(--vert, #1a8a4a); border-color: var(--vert, #1a8a4a); color: #fff; }
+.choix-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
+.choix-role { text-align: left; border: 1.5px solid var(--ligne, #ddd); background: var(--papier, #fff); border-radius: 12px; padding: 12px; cursor: pointer; font: inherit; color: inherit; }
+.choix-role:hover { border-color: var(--accent, #0a7); }
+.choix-role b { display: block; margin-bottom: 4px; }
+.choix-role span { font-size: .85rem; opacity: .75; }
+.invitation-carte { max-width: 560px; margin: 20px auto; }

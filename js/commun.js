@@ -320,7 +320,41 @@
   const copierLienCampagne = (c, code) => copierTexte(lienCampagnePublic(c.id, code),
     'Lien de la campagne copié', 'Copiez ce lien :');
 
+  // Partage d'un article « Disponible tout de suite » (boutiques) : texte prêt + photo quand le téléphone le permet (statut WhatsApp)
+  const lienArticlePublic = (id, rep) => `${cfg.urlSite}/${rep ? '?rep=' + encodeURIComponent(rep) : ''}#/article/${id}`;
+  const messageArticle = (o, url, boutique) => [
+    `🛍️ *${o.titre}*`,
+    o.accroche || null,
+    '',
+    `💰 *${fcfa(o.prix)}*`,
+    boutique ? `🏪 ${boutique}, sur Import Public` : null,
+    '🔒 Paiement sécurisé : votre argent est gardé jusqu\'à la réception',
+    '',
+    `👉 Commandez ici : ${url}`
+  ].filter((l) => l !== null).join('\n');
+  async function partagerArticle(o, url, boutique) {
+    const texte = messageArticle(o, url, boutique);
+    // Téléphone : partage natif avec la photo (permet « Mon statut » sur WhatsApp)
+    if (estMobile() && navigator.share) {
+      try {
+        const img = o.image_url || (o.images || [])[0] || o.image;
+        if (img && navigator.canShare) {
+          const rep = await fetch(urlImageCampagne(img), { mode: 'cors' });
+          if (rep.ok) {
+            const blob = await rep.blob();
+            const fichier = new File([blob], 'article.' + ((blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg')), { type: blob.type || 'image/jpeg' });
+            if (navigator.canShare({ files: [fichier] })) { await navigator.share({ files: [fichier], text: texte }); return; }
+          }
+        }
+        await navigator.share({ text: texte }); return;
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    window.open((estMobile() ? 'https://wa.me/?text=' : 'https://web.whatsapp.com/send?text=') + encodeURIComponent(texte), '_blank', 'noopener');
+  }
+  const copierPartageArticle = (o, url, boutique) => copierTexte(messageArticle(o, url, boutique), 'Message copié : collez-le dans WhatsApp, Facebook…', 'Copiez ce message :');
+
   window.IA = {
+    lienArticlePublic, messageArticle, partagerArticle, copierPartageArticle,
     lienCampagnePublic, lienSurMesurePublic, messagePartage, partagerCampagne, copierPartage, copierLienCampagne,
     sb, cfg, fcfa, date, joursRestants, esc, normTel, waLien, ETAPES_CAMPAGNE, ETAPES_DEMANDE, PAYS, nomPays, optionsPays, listeRegions,
     lib, badge, frise, jauge, msgErreur, toast, compresserImage, imageLisible, estHeic, convertirHeic, urlImageCampagne, occupe, txtVariante, blocPrix, delaiCampagne, rafraichirDelais
