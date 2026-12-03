@@ -2067,13 +2067,74 @@
   // ------------------------------------------------------------------
   async function vueReseau(rub, params) {
     const r = rub || 'ambassadeurs';
-    const onglets = [['ambassadeurs', 'Ambassadeurs'], ['commissions', 'Commissions'], ['points', 'Représentants'], ['bareme', 'Barème et versements']];
-    const corps = await ({ ambassadeurs: reseauAmbassadeurs, commissions: reseauCommissions, points: reseauPoints, bareme: reseauBareme }[r] || reseauAmbassadeurs)(params);
+    const onglets = [['candidats', 'Candidats et villes'], ['ambassadeurs', 'Ambassadeurs'], ['commissions', 'Commissions'], ['points', 'Représentants'], ['bareme', 'Barème et versements']];
+    const corps = await ({ candidats: reseauCandidats, ambassadeurs: reseauAmbassadeurs, commissions: reseauCommissions, points: reseauPoints, bareme: reseauBareme }[r] || reseauAmbassadeurs)(params);
     vue.innerHTML = `<h1>Réseau</h1>
       <div class="filtres">${onglets.map(([k, l]) => `<button class="${k === r ? 'actif' : ''}" data-r="${k}">${l}</button>`).join('')}</div>
       ${corps.html}`;
     vue.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => { location.hash = '#/reseau/' + b.dataset.r; }));
     if (corps.brancher) corps.brancher();
+  }
+
+  const LIB_CAND_AC = { a_valider: ['À valider', 'alerte'], en_formation: ['En formation', 'info'], liste_attente: ['Liste d\'attente', 'info'],
+    plus_tard: ['Plus tard', 'info'], validee: ['Validé', 'ok'], refusee: ['Refusé', 'ko'] };
+  async function reseauCandidats(params) {
+    const [{ data: cands, error }, { data: villes }] = await Promise.all([sb.rpc('liste_candidatures_ac'), sb.rpc('tableau_villes_ac')]);
+    if (error) throw error;
+    const filtre = params.get('statut') || 'a_valider';
+    const liste = (cands || []).filter((c) => filtre === 'tous' || c.statut === filtre || (filtre === 'attente' && ['liste_attente', 'plus_tard'].includes(c.statut)));
+    const nb = (st) => (cands || []).filter((c) => c.statut === st).length;
+    return {
+      html: `
+      <div class="carte"><h2>Villes</h2>
+        <p class="discret">Une ville fermée met les candidats en liste d'attente. En l'ouvrant, ils sont prévenus et peuvent suivre la formation. Ouvrez une ville quand elle a au moins un point de retrait.</p>
+        <div class="tableau-defile"><table class="tableau"><thead><tr><th>Ville</th><th>Candidats</th><th>À valider</th><th>En attente</th><th>Ambassadeurs</th><th>Points de retrait (possibles)</th><th>Clients</th><th>Recrutement</th></tr></thead><tbody>
+        ${(villes || []).map((v) => `<tr><td><b>${esc(v.ville)}</b></td><td>${v.candidats}</td><td>${v.a_valider}</td><td>${v.attente}</td><td>${v.ambassadeurs}</td>
+          <td>${v.points_actifs} (${v.points_possibles})</td><td>${v.clients}</td>
+          <td><form class="rangee form-ville-ac" data-ville="${esc(v.ville)}" style="align-items:center;gap:6px">
+            <input name="quota" type="number" min="0" style="width:70px" value="${v.quota ?? ''}" placeholder="Quota">
+            <button class="btn btn-petit ${v.ouverte ? 'btn-second' : 'btn-ok'}" data-ouvrir="${v.ouverte ? '0' : '1'}">${v.ouverte ? 'Ouverte · fermer' : 'Ouvrir'}</button>
+            ${v.ouverte ? '<button class="btn btn-lien btn-petit" data-ouvrir="1">Enregistrer le quota</button>' : ''}</form></td></tr>`).join('')}</tbody></table></div>
+        <p class="aide">Quota : nombre maximum de candidats en formation ou à valider en même temps dans la ville (vide = sans limite).</p></div>
+      <div class="filtres">${[['a_valider', 'À valider', nb('a_valider')], ['en_formation', 'En formation', nb('en_formation')], ['attente', 'Liste d\'attente / plus tard', nb('liste_attente') + nb('plus_tard')],
+        ['validee', 'Validés', nb('validee')], ['refusee', 'Refusés', nb('refusee')], ['tous', 'Tous', (cands || []).length]]
+        .map(([k, l, n]) => `<button class="${k === filtre ? 'actif' : ''}" data-filtre-cand="${k}">${l} (${n})</button>`).join('')}</div>
+      <div class="carte grille-lignes">${liste.length ? liste.map((c) => `<div class="ligne" style="align-items:flex-start">
+        <div style="flex:1;min-width:0"><div class="ligne-titre">${esc(c.nom || c.email)} <span class="badge badge-${LIB_CAND_AC[c.statut][1]}">${LIB_CAND_AC[c.statut][0]}</span>
+            ${c.point_retrait ? '<span class="badge badge-ok">Peut être point de retrait</span>' : ''}</div>
+          <small>${esc(c.ville)}${c.quartier ? ' · ' + esc(c.quartier) : ''} · ${esc(c.disponibilite || '')} · formation ${c.modules_vus} module(s) · candidature du ${date(c.cree_le)}</small>
+          <small>Canaux : ${esc(c.canaux || '-')}</small>${c.motif ? `<small>Note : ${esc(c.motif)}</small>` : ''}</div>
+        <div class="actions-ligne">
+          ${c.whatsapp ? `<a class="btn btn-ok btn-petit" target="_blank" rel="noopener" href="${esc(waLien(c.whatsapp, 'Bonjour ' + ((c.nom || '').split(' ')[0] || '') + ', ici Import Public, au sujet de votre candidature d\'ambassadeur.'))}">WhatsApp</a>` : ''}
+          ${!['validee', 'refusee'].includes(c.statut) ? `<button class="btn btn-petit" data-cand="${c.id}" data-d="valider">Valider</button>
+            ${c.statut !== 'plus_tard' ? `<button class="btn btn-second btn-petit" data-cand="${c.id}" data-d="plus_tard">Plus tard</button>` : ''}
+            <button class="btn btn-lien btn-petit" data-cand="${c.id}" data-d="refuser">Refuser</button>` : ''}</div></div>`).join('')
+        : '<p class="discret">Aucun candidat ici.</p>'}</div>`,
+      brancher() {
+        vue.querySelectorAll('[data-filtre-cand]').forEach((b) => b.addEventListener('click', () => { location.hash = '#/reseau/candidats?statut=' + b.dataset.filtreCand; }));
+        vue.querySelectorAll('.form-ville-ac').forEach((f) => f.querySelectorAll('[data-ouvrir]').forEach((b) => b.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          const ouvrir = b.dataset.ouvrir === '1';
+          if (!ouvrir && !confirm(`Fermer le recrutement à ${f.dataset.ville} ? Les nouveaux candidats iront en liste d'attente.`)) return;
+          occupe(b, async () => {
+            const { data: n, error } = await sb.rpc('ouvrir_ville_ac', { p_ville: f.dataset.ville, p_ouverte: ouvrir, p_quota: f.quota.value === '' ? null : Number(f.quota.value) });
+            if (error) { toast(msgErreur(error), 'ko'); return; }
+            toast(ouvrir ? (n ? `${f.dataset.ville} ouverte : ${n} candidat(s) prévenu(s)` : 'Enregistré') : 'Recrutement fermé'); router();
+          });
+        })));
+        vue.querySelectorAll('[data-cand]').forEach((b) => b.addEventListener('click', () => {
+          const d = b.dataset.d;
+          const motif = d === 'refuser' ? prompt('Motif du refus (le candidat le verra) :') : d === 'plus_tard' ? prompt('Note facultative (le candidat la verra) :', '') : null;
+          if (d === 'refuser' && !motif) return;
+          if (d === 'plus_tard' && motif === null) return;
+          occupe(b, async () => {
+            const { error } = await sb.rpc('traiter_candidature_ac', { p_id: b.dataset.cand, p_decision: d, p_motif: motif || null });
+            if (error) { toast(msgErreur(error), 'ko'); return; }
+            toast({ valider: 'Validé, le candidat est prévenu', plus_tard: 'Gardé pour plus tard, le candidat est prévenu', refuser: 'Refusé, le candidat est prévenu' }[d]); router();
+          });
+        }));
+      }
+    };
   }
 
   async function reseauAmbassadeurs() {
@@ -2091,7 +2152,7 @@
         <div class="tuile violet"><span class="tuile-ico">${window.ICO.coche}</span><b>${fcfa(tot('payees'))}</b><span>Déjà payé</span></div>
       </div>
       <form class="carte" id="form-invit-ac"><h2>Inviter un ambassadeur</h2>
-        <p class="discret">Le recrutement se fait sur invitation : seules les personnes invitées voient le parcours ambassadeur sur le site. Si elles ont déjà un compte, elles reçoivent un message ; sinon, elles doivent s'inscrire avec cet e-mail.</p>
+        <p class="discret">Les personnes invitées sont activées sans validation après la formation. Les autres postulent depuis le site : retrouvez-les dans « Candidats et villes ». Si l'invité a déjà un compte, il reçoit un message ; sinon, il doit s'inscrire avec cet e-mail.</p>
         <div class="rangee" style="align-items:flex-end"><div><label>E-mail</label><input name="email" type="email" required></div>
           <div><button class="btn">Inviter</button></div></div>
         ${(invits || []).filter((i) => !i.ambassadeur).length ? `<div class="grille-lignes" style="margin-top:10px">${(invits || []).filter((i) => !i.ambassadeur).map((i) => `<div class="ligne">

@@ -1524,3 +1524,4 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .tableau-defile { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .bq-reps { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .bq-inter { border-left: 4px solid var(--accent, #0a7); }
+.choix-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 12px; margin: 4px 0 8px; }
