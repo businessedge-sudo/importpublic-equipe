@@ -1540,3 +1540,12 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .choix-role span { font-size: .85rem; opacity: .75; }
 .invitation-carte { max-width: 560px; margin: 20px auto; }
 .intro-lome h1 span { color: var(--orange-texte, #d9480f); }
+/* Tableau des ventes vendeur */
+.stats-tete { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.barres-ventes { display: grid; gap: 8px; margin: 8px 0; }
+.barre-ligne { display: grid; grid-template-columns: minmax(90px, 1.2fr) 2fr auto; gap: 10px; align-items: center; font-size: .92rem; }
+.barre-titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barre { height: 10px; background: var(--fond, #f1ede6); border-radius: 6px; overflow: hidden; }
+.barre span { display: block; height: 100%; background: var(--accent, #d9480f); border-radius: 6px; }
+.barre-val { white-space: nowrap; font-weight: 600; }
+.liste-stagnants { margin: 6px 0 0; padding-left: 18px; }

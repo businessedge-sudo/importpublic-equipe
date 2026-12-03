@@ -447,22 +447,49 @@ window.IP_PLATEFORME = function (ctx) {
     const aEncaisser = (data || []).filter((m) => m.a_encaisser > 0);
     const abos = (data || []).filter((m) => m.type === 'vendeur' && m.abonnement_jusqu_au && new Date(m.abonnement_jusqu_au) <= new Date(Date.now() + 5 * 864e5));
     const { data: idts } = await sb.from('groupeurs').select('id,identite_statut').neq('type', 'plateforme');
+    const { data: retraits } = await sb.rpc('retraits_a_traiter');
+    const op = (o) => o === 'tmoney' ? 'T-Money' : 'Flooz';
+    const blocRetraits = `<h2>Retraits demandés</h2>${(retraits || []).map((r) => `<form class="carte ev-cmd form-retrait" data-id="${r.id}">
+        <div class="ev-cmd-tete"><b>${esc(r.boutique)}</b><b>${fcfa(r.montant)}</b></div>
+        <p>Envoyer sur <b>${op(r.operateur)} ${esc(r.numero)}</b> <button type="button" class="btn btn-lien btn-petit" data-copier="${esc(r.numero)}">Copier le numéro</button>
+          · demandé le ${esc(date(r.cree_le))} · disponible ${fcfa(r.disponible)}</p>
+        ${r.identite !== 'verifiee' ? '<div class="alerte alerte-alerte">Identité pas encore vérifiée.</div>' : ''}
+        <p class="aide">Faites le transfert de ${fcfa(r.montant)} moins les frais Mobile Money, puis indiquez la référence et les frais retenus : le vendeur est prévenu.</p>
+        <div class="rangee" style="align-items:flex-end"><div><label>Référence du transfert</label><input name="ref" required></div>
+          <div><label>Frais de transfert (F)</label><input name="frais" type="number" min="0" value="0"></div>
+          <div><button class="btn btn-ok">Payé</button></div><div><button type="button" class="btn btn-lien" data-refuser-retrait="${r.id}">Refuser</button></div></div></form>`).join('') || '<div class="carte vide">Aucun retrait demandé.</div>'}`;
     const idOk = Object.fromEntries((idts || []).map((x) => [x.id, x.identite_statut === 'verifiee']));
     const ligneVerser = (m) => !idOk[m.id] ? `<div class="carte ev-cmd"><div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_verser)}</b></div>
       <div class="alerte alerte-alerte">Identité pas encore vérifiée : pas de versement possible. Le marchand doit envoyer sa pièce depuis son espace (Mes gains), puis vous la validez dans <a href="#/marchands">Marchands</a>.</div></div>` : `<form class="carte ev-cmd form-verser" data-id="${m.id}">
       <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_verser)}</b></div>
       <p class="discret">Verser sur : ${[m.numero_tmoney && 'T-Money ' + esc(m.numero_tmoney), m.numero_flooz && 'Flooz ' + esc(m.numero_flooz), m.lien_paiement && `<a href="${esc(m.lien_paiement)}" target="_blank" rel="noopener">son lien</a>`].filter(Boolean).join(' · ') || '<b>aucun numéro : demandez-le-lui</b>'}</p>
-      <div class="rangee" style="align-items:flex-end"><div><label>Envoyé par</label><select name="op"><option value="tmoney">T-Money</option><option value="flooz">Flooz</option><option value="virement">Virement</option><option value="especes">Espèces</option></select></div>
+      <div class="rangee" style="align-items:flex-end"><div><label>Envoyé par</label><select name="op"><option value="tmoney">T-Money</option><option value="flooz">Flooz</option><option value="virement">Virement</option></select></div>
         <div><label>Référence du transfert</label><input name="ref" required></div><div><button class="btn btn-ok">Versement fait</button></div></div></form>`;
     vue.innerHTML = `<p><a href="#/reglages">← Réglages</a></p><h1>Versements</h1>
       <p class="discret">Faites le transfert depuis votre compte, puis enregistrez-le ici : le marchand est prévenu et le détail apparaît dans son espace.</p>
-      <h2>À verser aux marchands</h2>${aVerser.map(ligneVerser).join('') || '<div class="carte vide">Rien à verser pour le moment.</div>'}
+      ${blocRetraits}
+      <h2>Tout verser (fin de mois)</h2><p class="discret">En fin de mois, versez à chaque vendeur tout son disponible, même sous le minimum de retrait.</p>
+      ${aVerser.map(ligneVerser).join('') || '<div class="carte vide">Rien à verser pour le moment.</div>'}
       ${aEncaisser.length ? `<h2>Commissions à encaisser (ventes payées en espèces)</h2>${aEncaisser.map((m) => `<form class="carte ev-cmd form-encaisser" data-id="${m.id}">
         <div class="ev-cmd-tete"><b>${esc(m.nom)}</b><b>${fcfa(m.a_encaisser)}</b></div>
         <div class="rangee" style="align-items:flex-end"><div><label>Référence</label><input name="ref" required></div><div><button class="btn btn-second">Commission reçue</button></div></div></form>`).join('')}` : ''}
       <h2>Abonnements boutiques (échéance dans 5 jours ou dépassée)</h2>
       ${abos.map((m) => `<div class="carte ev-cmd"><div class="ev-cmd-tete"><b>${esc(m.nom)}</b><span class="badge badge-${m.a_jour ? 'alerte' : 'ko'}">${esc(LIB_FORMULE[m.formule] || '')} · ${esc(date(m.abonnement_jusqu_au))}</span></div>
         <p class="discret"><a href="#/marchands">Enregistrer le paiement dans Marchands</a> · <a href="${esc(waLien(m.telephone || '', 'Bonjour, votre abonnement Import Public arrive à échéance. '))}" target="_blank" rel="noopener">Lui écrire</a></p></div>`).join('') || '<div class="carte vide">Aucune échéance proche.</div>'}`;
+    vue.querySelectorAll('[data-copier]').forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.copier); toast('Numéro copié'); } catch { prompt('Copiez :', b.dataset.copier); } }));
+    vue.querySelectorAll('.form-retrait').forEach((f) => f.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      occupe(f.querySelector('.btn-ok'), async () => {
+        const { error: e } = await sb.rpc('payer_retrait', { p_id: f.dataset.id, p_reference: f.ref.value.trim(), p_frais: Number(f.frais.value) || 0 });
+        if (e) { toast(msgErreur(e), 'ko'); return; }
+        toast('Retrait enregistré, le vendeur est prévenu'); ctx.router();
+      });
+    }));
+    vue.querySelectorAll('[data-refuser-retrait]').forEach((b) => b.addEventListener('click', () => {
+      const motif = prompt('Motif (le vendeur le verra) :');
+      if (!motif) return;
+      occupe(b, async () => { const { error: e } = await sb.rpc('refuser_retrait', { p_id: b.dataset.refuserRetrait, p_motif: motif }); if (e) toast(msgErreur(e), 'ko'); else ctx.router(); });
+    }));
     vue.querySelectorAll('.form-verser, .form-encaisser').forEach((f) => f.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const verser = f.classList.contains('form-verser');
