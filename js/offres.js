@@ -318,7 +318,7 @@ window.IP_OFFRES = function (ctx) {
   // ------------------------------------------------------------------
   async function infosCommande(d) {
     const [{ data: o }, s, min] = await Promise.all([
-      sb.from('offres').select('id,titre,prix,image_url,statut,delai_heures').eq('id', d.offre_id).maybeSingle(),
+      sb.from('offres').select('id,titre,prix,image_url,statut,delai_heures,groupeur_id').eq('id', d.offre_id).maybeSingle(),
       ctx.estSupport() ? sb.from('offres_sources').select('*').eq('offre_id', d.offre_id).maybeSingle() : Promise.resolve({ data: null }),
       margeMin()
     ]);
@@ -336,7 +336,7 @@ window.IP_OFFRES = function (ctx) {
           ${pastille(o.statut)}</div>
         <a class="btn btn-second btn-petit" style="margin-top:10px" href="#/offre/${o.id}">Voir l'article</a>
       </div>
-      ${ctx.estSupport() ? `<div class="carte carte-interne">
+      ${ctx.estSupport() && (!o.groupeur_id || o.groupeur_id === (ctx.etat.groupeur && ctx.etat.groupeur.id) || o.groupeur_id === (ctx.etat.profil && ctx.etat.profil.groupeur_id)) ? `<div class="carte carte-interne">
         <div class="interne-tete"><h2>📍 Fournisseur à Lomé</h2><span class="badge-interne">Équipe seulement</span></div>
         ${src.fournisseur || src.contact ? `<dl class="cle-valeur">
           ${src.fournisseur ? `<dt>Fournisseur</dt><dd>${esc(src.fournisseur)}</dd>` : ''}

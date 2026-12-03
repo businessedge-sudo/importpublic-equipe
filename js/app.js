@@ -130,6 +130,7 @@
                      'client-whatsapp': vueClientWhatsApp, liens: vueLiens, ...plateforme.routes };
     vue.innerHTML = '<div class="chargement">Chargement…</div>';
     Promise.resolve((routes[m[0] || ''] || vueAccueil)(m[1], params)).catch((e) => {
+      console.error(e);
       vue.innerHTML = `<div class="carte"><div class="alerte alerte-ko">${esc(msgErreur(e))}</div>
         <button class="btn btn-second" onclick="location.reload()">Réessayer</button></div>`;
     });
@@ -918,6 +919,9 @@
     const local = !!d.offre_id;
     const offre = local ? await offresMod.infosCommande(d) : null;
     if (local) chiffrage.html = '';
+    // Commande passée dans la boutique d'un vendeur : c'est lui qui confirme et prépare, l'équipe supervise
+    const { data: vendeur } = d.groupeur_id ? await sb.from('groupeurs').select('id,nom,nom_marchand,type,whatsapp,slug').eq('id', d.groupeur_id).maybeSingle() : { data: null };
+    const chezVendeur = vendeur && vendeur.type !== 'plateforme';
     const [{ data: docs }, { data: paies }, { data: source }] = await Promise.all([
       sb.from('documents').select('id,numero,type,total,remplace,cree_le').eq('demande_id', d.id).order('cree_le', { ascending: false }),
       sb.from('paiements').select('id,montant,statut,operateur,numero_payeur,reference_externe').eq('demande_id', d.id),
@@ -970,6 +974,11 @@
 
     vue.innerHTML = `
       <a class="retour" href="#/demandes">← Sur mesure</a>
+      ${chezVendeur ? `<div class="alerte alerte-info"><b>Commande de la boutique « ${esc(vendeur.nom_marchand || vendeur.nom)} ».</b>
+        Le vendeur confirme la disponibilité et prépare l'article depuis son espace ; il est prévenu automatiquement. Votre rôle : valider le paiement et aider le client si besoin.
+        Vous pouvez confirmer à sa place ci-dessous en cas d'urgence.
+        <div class="boutons" style="margin-top:8px">${vendeur.whatsapp ? `<a class="btn btn-ok btn-petit" target="_blank" rel="noopener" href="${esc(waLien(vendeur.whatsapp, 'Bonjour, ici Import Public. Vous avez une nouvelle commande : ' + (d.description || '') + '. Merci de la confirmer dans votre espace vendeur.'))}">Écrire au vendeur</a>` : ''}
+          <a class="btn btn-second btn-petit" target="_blank" rel="noopener" href="${esc(cfg.urlSite)}/#/espace-vendeur/${vendeur.id}/commandes">Voir son espace</a></div></div>` : ''}
       <div class="deux-colonnes"><div class="colonne">
       <div class="carte">
         <div style="display:flex;justify-content:space-between;gap:10px"><h1>${local ? 'Commande · Disponible tout de suite' : 'Demande'}</h1>${badge(d.statut)}</div>
@@ -1144,7 +1153,7 @@
 
     opsDemande.brancher();
     const fd = document.getElementById('form-devis');
-    if (fd) chiffrage.brancher(document.getElementById('montant'));
+    if (fd && !local) chiffrage.brancher(document.getElementById('montant'));
     if (fd) fd.addEventListener('submit', (ev) => {
       ev.preventDefault();
       occupe(ev.target.querySelector('button'), async () => {
