@@ -1539,3 +1539,4 @@ fieldset.fournisseur-interne legend { font-weight: 800; padding: 0 6px; display:
 .choix-role b { display: block; margin-bottom: 4px; }
 .choix-role span { font-size: .85rem; opacity: .75; }
 .invitation-carte { max-width: 560px; margin: 20px auto; }
+.intro-lome h1 span { color: var(--orange-texte, #d9480f); }
